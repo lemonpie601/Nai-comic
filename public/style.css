@@ -862,5 +862,15 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
 .rec-btn{min-height:46px;border-radius:999px;padding-inline:16px}
 label .stepper{margin-top:6px}
 .num-rec .stepper{margin-top:0}
-#in-wwidth{width:4.2em}
+
 .num-rec{margin-top:6px;margin-bottom:6px}
+/* 목표 수 줄: 스테퍼와 추천 버튼 높이·좌우 끝 맞춤 */
+.num-rec{display:flex;flex-wrap:nowrap;gap:10px;align-items:stretch}
+.num-rec .stepper{height:48px;box-sizing:border-box;padding:6px}
+.num-rec .stepper input{height:36px}
+.num-rec .rec-btn{flex:1 1 auto;height:48px;min-height:48px;margin:0;align-self:stretch;padding-block:0;box-sizing:border-box}
+.num-rec .rec-btn[hidden]{display:none}
+.beat-hint{margin-left:0;margin-right:0}
+.stepper{height:48px;box-sizing:border-box;padding:6px}
+.stepper input,#in-wwidth{width:3.6em;height:36px}
+label > .stepper{display:flex;width:max-content;margin-top:6px}
