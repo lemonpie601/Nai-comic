@@ -960,3 +960,9 @@ label > .stepper{display:flex;width:max-content;margin-top:6px}
 .pc-prev{position:sticky;top:calc(var(--top-h) + var(--safe-t) + 8px);z-index:2;display:grid;place-items:center;padding:8px;margin:6px 0 10px;border-radius:16px;background:var(--field);box-shadow:var(--clay-in)}
 .pc-prev canvas{display:block;max-width:100%;border-radius:6px;background:#fff}
 @media (min-width:1024px){.pc-prev{top:12px}}
+
+/* 말풍선 잇기 */
+.link-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 8px}
+.link-ctl .lc-t{width:100%;font-size:13px;font-weight:700;color:var(--mut)}
+.link-ctl select{flex:1 1 9em}
+.lc-chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;margin:0}

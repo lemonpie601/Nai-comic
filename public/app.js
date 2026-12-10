@@ -749,7 +749,15 @@ function drawPage(ctx, pi, edit) {
   });
   const rank = { sfx: 0, caption: 1, bubble: 2 };
   const ovs = (pg.overlays || []).slice().sort((a, b) => rank[a.type] - rank[b.type]);
-  ovs.forEach(ov => drawOverlay(ctx, ov, edit, !!(sel && sel.pi === pi && sel.id === ov.id)));
+  const G = bubbleGroups(ovs), done = new Set();
+  ovs.forEach(ov => {
+    const isSel = !!(sel && sel.pi === pi && sel.id === ov.id);
+    const root = ov.type === 'bubble' ? G.rootOf(ov.id) : null, grp = root ? G.groups.get(root) : null;
+    if (grp && grp.length > 1) {
+      if (!done.has(root)) { done.add(root); drawBubbleGroup(ctx, grp); }
+      drawOverlay(ctx, ov, edit, isSel, true);   // 편집 표시(화자, 선택 상자)만
+    } else drawOverlay(ctx, ov, edit, isSel);
+  });
   ctx.restore();
 }
 
@@ -845,8 +853,9 @@ function bubbleTailPath(ctx, ov, L) {
   ctx.moveTo(p1[0], p1[1]); ctx.quadraticCurveTo(m1x, m1y, ov.tx, ov.ty); ctx.quadraticCurveTo(m2x, m2y, p2[0], p2[1]); ctx.closePath();
   return true;
 }
-function drawBubble(ctx, ov, L) {
+function drawBubble(ctx, ov, L, phase) {
   const st = ov.style || 'normal', lw = Math.max(3, L.fs * 0.11);
+  const doS = !phase || phase === 'stroke', doF = !phase || phase === 'fill', doT = !phase || phase === 'text';
   const fill = st === 'dark' ? '#121212' : '#fff', ink = st === 'dark' ? '#fff' : '#000', line = st === 'dark' ? '#fff' : '#000';
   if (st === 'none') {
     ctx.font = L.font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
@@ -856,22 +865,27 @@ function drawBubble(ctx, ov, L) {
     ctx.fillStyle = '#000'; L.lines.forEach((l, i) => ctx.fillText(l, ov.x, y0 + i * L.lh));
     return;
   }
+  if (st === 'none' && phase) return;
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   // 1) 바깥선: 꼬리와 몸통을 두 배 두께로 긋고 2) 안을 채우면, 겹친 안쪽 선이 지워져 하나로 이어진 외곽선이 된다
-  const tailFn = st === 'thought' ? null : () => bubbleTailPath(ctx, ov, L);
-  if (st === 'whisper') ctx.setLineDash([L.fs * 0.35, L.fs * 0.28]);
-  ctx.strokeStyle = line; ctx.lineWidth = lw * 2;
-  const hasTail = tailFn ? tailFn() : false;
-  if (hasTail) ctx.stroke();
-  bubbleBodyPath(ctx, ov, L); ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.fillStyle = fill;
-  if (hasTail) { tailFn(); ctx.fill(); }
-  bubbleBodyPath(ctx, ov, L); ctx.fill();
-  if (st === 'whisper') {   // 점선 사이 틈이 비치도록 안쪽만 다시 채움
-    ctx.save(); bubbleBodyPath(ctx, ov, L); ctx.clip(); ctx.fillStyle = fill; ctx.fill(); ctx.restore();
+  const tailFn = st === 'thought' || ov.noTail ? null : () => bubbleTailPath(ctx, ov, L);
+  if (doS) {
+    if (st === 'whisper') ctx.setLineDash([L.fs * 0.35, L.fs * 0.28]);
+    ctx.strokeStyle = line; ctx.lineWidth = lw * 2;
+    const hasTail = tailFn ? tailFn() : false;
+    if (hasTail) ctx.stroke();
+    bubbleBodyPath(ctx, ov, L); ctx.stroke();
+    ctx.setLineDash([]);
   }
-  if (st === 'thought') {
+  if (doF) {
+    ctx.fillStyle = fill;
+    if (tailFn && tailFn()) ctx.fill();
+    bubbleBodyPath(ctx, ov, L); ctx.fill();
+    if (st === 'whisper') {   // 점선 사이 틈이 비치도록 안쪽만 다시 채움
+      ctx.save(); bubbleBodyPath(ctx, ov, L); ctx.clip(); ctx.fillStyle = fill; ctx.fill(); ctx.restore();
+    }
+  }
+  if (doF && st === 'thought' && !ov.noTail) {
     // 생각 풍선: 끝으로 작아지는 동그라미 셋
     const dx = ov.tx - ov.x, dy = ov.ty - ov.y, D0 = Math.hypot(dx, dy) || 1;
     {
@@ -883,9 +897,53 @@ function drawBubble(ctx, ov, L) {
       });
     }
   }
+  if (!doT) return;
   ctx.fillStyle = ink; ctx.font = L.font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   const y0 = ov.y - (L.lines.length - 1) * L.lh / 2 + L.fs * 0.04;
   L.lines.forEach((l, i) => ctx.fillText(l, ov.x, y0 + i * L.lh));
+}
+/* ===== 이어진 말풍선 =====
+   ov.link = 이어진 다른 말풍선 id, ov.linkMode = 'fuse'(겹쳐 붙임) | 'bridge'(다리로 이음).
+   한 묶음은 바깥선을 모두 먼저 긋고 안을 모두 채워서, 겹친 곳의 선이 지워진 하나의 풍선이 된다. */
+function bubbleGroups(ovs) {
+  const byId = new Map(ovs.filter(o => o.type === 'bubble').map(o => [o.id, o]));
+  const parent = new Map([...byId.keys()].map(k => [k, k]));
+  const find = k => { while (parent.get(k) !== k) { parent.set(k, parent.get(parent.get(k))); k = parent.get(k); } return k; };
+  for (const o of byId.values()) if (o.link && byId.has(o.link)) parent.set(find(o.id), find(o.link));
+  const groups = new Map();
+  for (const o of byId.values()) { const r = find(o.id); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(o); }
+  return { groups, rootOf: id => byId.has(id) ? find(id) : null, byId };
+}
+/* 중심에서 (ux,uy) 방향으로 타원 가장자리까지 거리 */
+function ellR(L, ux, uy) { return (L.a * L.b) / Math.sqrt((L.b * ux) ** 2 + (L.a * uy) ** 2); }
+function bridgePath(ctx, A, LA, B, LB) {
+  const dx = B.x - A.x, dy = B.y - A.y, D = Math.hypot(dx, dy) || 1, ux = dx / D, uy = dy / D, nx = -uy, ny = ux;
+  const ra = ellR(LA, ux, uy) * 0.8, rb = ellR(LB, -ux, -uy) * 0.8;
+  const hw = Math.max(7, Math.min(LA.fs, LB.fs) * 0.42);
+  const p1 = [A.x + ux * ra, A.y + uy * ra], p2 = [B.x - ux * rb, B.y - uy * rb];
+  // 가운데가 살짝 잘록한 띠
+  const mx = (p1[0] + p2[0]) / 2, my = (p1[1] + p2[1]) / 2, w2 = hw * 0.8;
+  ctx.beginPath();
+  ctx.moveTo(p1[0] + nx * hw, p1[1] + ny * hw);
+  ctx.quadraticCurveTo(mx + nx * w2, my + ny * w2, p2[0] + nx * hw, p2[1] + ny * hw);
+  ctx.lineTo(p2[0] - nx * hw, p2[1] - ny * hw);
+  ctx.quadraticCurveTo(mx - nx * w2, my - ny * w2, p1[0] - nx * hw, p1[1] - ny * hw);
+  ctx.closePath();
+}
+function drawBubbleGroup(ctx, members) {
+  const Ls = new Map(members.map(o => [o.id, bubbleLayout(o)]));
+  const st0 = members[0].style || 'normal', line = st0 === 'dark' ? '#fff' : '#000', fill = st0 === 'dark' ? '#121212' : '#fff';
+  const bridges = members.filter(o => o.linkMode === 'bridge' && members.some(m => m.id === o.link)).map(o => [o, members.find(m => m.id === o.link)]);
+  const lw = Math.max(3, Math.min(...members.map(o => Ls.get(o.id).fs)) * 0.11);
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  members.forEach(o => drawBubble(ctx, o, Ls.get(o.id), 'stroke'));
+  ctx.strokeStyle = line; ctx.lineWidth = lw * 2;
+  bridges.forEach(([a, b]) => { bridgePath(ctx, a, Ls.get(a.id), b, Ls.get(b.id)); ctx.stroke(); });
+  members.forEach(o => drawBubble(ctx, o, Ls.get(o.id), 'fill'));
+  ctx.fillStyle = fill;
+  bridges.forEach(([a, b]) => { bridgePath(ctx, a, Ls.get(a.id), b, Ls.get(b.id)); ctx.fill(); });
+  members.forEach(o => drawBubble(ctx, o, Ls.get(o.id), 'text'));
+  ctx.restore();
 }
 function drawCaption(ctx, ov, L) {
   const st = ov.style || 'box', x = ov.x, y = ov.y;
@@ -911,16 +969,16 @@ function drawCaption(ctx, ov, L) {
   if (st === 'place') { ctx.fillStyle = '#000'; ctx.fillRect(x + L.px, y + L.h - L.fs * 0.32, Math.min(L.w - L.px * 2, L.fs * 5), Math.max(3, L.fs * 0.12)); }
   ctx.restore();
 }
-function drawOverlay(ctx, ov, edit, selected) {
+function drawOverlay(ctx, ov, edit, selected, marksOnly) {
   ctx.save();
   if (ov.type === 'bubble') {
     const L = bubbleLayout(ov);
-    drawBubble(ctx, ov, L);
+    if (!marksOnly) drawBubble(ctx, ov, L);
     if (edit) {
       if (ov.speaker) { ctx.font = fontStr(400, 20); ctx.fillStyle = '#c33'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillText(ov.speaker, ov.x - L.a + 8, ov.y - L.b - 6); }
       if (selected) {
         ctx.setLineDash([8, 6]); ctx.lineDashOffset = antsOff; ctx.strokeStyle = '#2a6fdb'; ctx.lineWidth = 3; ctx.strokeRect(ov.x - L.a - 6, ov.y - L.b - 6, L.a * 2 + 12, L.b * 2 + 12); ctx.setLineDash([]);
-        if (ov.style !== 'none') {
+        if (ov.style !== 'none' && !ov.noTail) {
           const hr = handleR(); ctx.beginPath(); ctx.arc(ov.tx, ov.ty, hr, 0, Math.PI * 2); ctx.fillStyle = tailMode ? '#e2533c' : '#2a6fdb'; ctx.fill(); ctx.lineWidth = Math.max(3, hr / 5); ctx.strokeStyle = '#fff'; ctx.stroke();
           if (tailMode) { ctx.beginPath(); ctx.arc(ov.tx, ov.ty, hr * 1.7, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(226,83,60,.55)'; ctx.lineWidth = Math.max(2, hr / 6); ctx.stroke(); }
         }
@@ -2762,6 +2820,17 @@ function attachCanvas(pi) {
     else lastTap = { t: now, x: e.clientX, y: e.clientY };
   });
 }
+function linkCtlHtml(pi, ov) {
+  const pg = project.pages[pi], G = bubbleGroups(pg.overlays), grp = G.groups.get(G.rootOf(ov.id)) || [ov];
+  const linked = grp.length > 1, mine = ov.link ? ov : grp.find(o => o.link === ov.id);
+  return `<div class="link-ctl">
+    <span class="lc-t">말풍선 잇기</span>
+    ${linked ? `<select data-selp="linkMode" aria-label="잇는 방식">${optHtml({ fuse: '겹쳐 붙이기', bridge: '다리로 잇기' }, (mine && mine.linkMode) || 'fuse')}</select>
+      <label class="lc-chk"><input type="checkbox" data-selp="noTail" ${ov.noTail ? 'checked' : ''}>꼬리 숨기기</label>
+      <button type="button" class="btn sm" data-selp="unlink">연결 풀기</button>`
+    : `<button type="button" class="btn sm" data-selp="merge" data-mode="fuse">겹쳐 붙이기</button><button type="button" class="btn sm" data-selp="merge" data-mode="bridge">다리로 잇기</button>`}
+  </div>`;
+}
 function refreshSelBox(pi) {
   const box = document.getElementById('selbox-' + pi); if (!box) return;
   const ov = (sel && sel.pi === pi) ? selOv() : null;
@@ -2797,6 +2866,7 @@ function refreshSelBox(pi) {
 
     <label>문구<textarea id="selta-${pi}" rows="2">${esc(ov.text)}</textarea></label>
     ${ov.type === 'bubble' ? `<label>말풍선 모양 <select data-selp="style">${optHtml(BUBBLE_STYLES, ov.style || 'normal')}</select></label>` : ''}
+    ${ov.type === 'bubble' ? linkCtlHtml(pi, ov) : ''}
     ${ov.type === 'caption' ? `<label>캡션 모양 <select data-selp="style">${optHtml(CAPTION_STYLES, ov.style || 'box')}</select></label>` : ''}
     <label>폰트 <select data-selp="font">${fontOptionsHtml(ov.font || '', ov.type === 'sfx' ? '기본 (Noto Sans KR 굵게)' : '기본 (Noto Sans KR)')}</select></label>
     <label>크기 <input type="range" data-selp="size" min="${range[0]}" max="${range[1]}" value="${ov.size}"></label>
@@ -2825,6 +2895,39 @@ function addOverlay(kind) {
   else if (kind === 'add-sfx') ov = { id: uid(), type: 'sfx', text: '쾅', size: 90, x: cx, y: cy, rot: -6, font: project.sfxFont || '', strokeW: 10, fill: '#000', stroke: '#fff' };
   else ov = { id: uid(), type: 'caption', text: '캡션', size: 26, x: isWT(pg) ? 40 : b[0] + 3, y: isWT(pg) ? cy : b[1] + 3 };
   snap(pi); pg.overlays.push(ov); saveProject(); selectOv(pi, ov.id);
+}
+/* 선택한 말풍선을 가장 가까운 말풍선과 잇는다 (같은 화자를 먼저 고른다) */
+function mergeSel(mode) {
+  const ov = selOv(), pi = sel && sel.pi, pg = project.pages[pi];
+  if (!ov || ov.type !== 'bubble') { showToast('합칠 말풍선을 먼저 눌러 고르세요.'); return; }
+  const G = bubbleGroups(pg.overlays), myRoot = G.rootOf(ov.id);
+  const cand = pg.overlays.filter(o => o.type === 'bubble' && o.id !== ov.id && G.rootOf(o.id) !== myRoot);
+  if (!cand.length) { showToast('이 페이지에 합칠 다른 말풍선이 없어요.'); return; }
+  const score = o => Math.hypot(o.x - ov.x, o.y - ov.y) * ((o.speaker || '') === (ov.speaker || '') && ov.speaker ? 0.6 : 1);
+  const other = cand.sort((a, b) => score(a) - score(b))[0];
+  snap(pi);
+  // 읽는 순서상 뒤(아래) 풍선이 꼬리를 가진다. 앞 풍선 꼬리는 묶음 안으로 숨는다
+  const [first, second] = (other.y + other.x * 0.3) < (ov.y + ov.x * 0.3) ? [other, ov] : [ov, other];
+  second.link = first.id; second.linkMode = mode || 'fuse'; first.noTail = true; second.noTail = false;
+  const LA = bubbleLayout(first), LB = bubbleLayout(second);
+  let dx = second.x - first.x, dy = second.y - first.y, D = Math.hypot(dx, dy);
+  if (D < 1) { dx = 0.6; dy = 0.8; D = 1; }
+  const ux = dx / D, uy = dy / D, touch = ellR(LA, ux, uy) + ellR(LB, -ux, -uy);
+  const want = second.linkMode === 'fuse' ? touch * 0.78 : Math.max(D, touch + Math.max(LA.fs, LB.fs) * 2.6);
+  if (second.linkMode === 'fuse' || D < want) {
+    const nx = first.x + ux * want, ny = first.y + uy * want, mx = nx - second.x, my = ny - second.y;
+    second.x = Math.round(nx); second.y = Math.round(ny); second.tx += mx; second.ty += my;
+  }
+  saveProject(); refreshSelBox(pi); drawCanvas(pi);
+  showToast(second.linkMode === 'fuse' ? '말풍선을 겹쳐 붙였어요.' : '말풍선을 다리로 이었어요.');
+}
+function unlinkSel() {
+  const ov = selOv(); if (!ov) return;
+  const pi = sel.pi, pg = project.pages[pi];
+  snap(pi);
+  const G = bubbleGroups(pg.overlays), grp = G.groups.get(G.rootOf(ov.id)) || [ov];
+  grp.forEach(o => { delete o.link; delete o.linkMode; o.noTail = false; });
+  saveProject(); refreshSelBox(pi); drawCanvas(pi);
 }
 function deleteSel() {
   const ov = selOv(); if (!ov) return;
@@ -2860,6 +2963,17 @@ function bindCompose() {
     else if (e.target.dataset.selp === 'fill') ov.fill = e.target.value;
     else if (e.target.dataset.selp === 'stroke') ov.stroke = e.target.value;
     else if (e.target.dataset.selp === 'font') { ov.font = e.target.value; ensureOvFonts([ov]).then(() => drawCanvas(pi)); }
+    else if (e.target.dataset.selp === 'linkMode') {
+      const G = bubbleGroups(pg.overlays), grp = G.groups.get(G.rootOf(ov.id)) || [];
+      grp.forEach(o => { if (o.link) o.linkMode = e.target.value; });
+      if (e.target.value === 'bridge') {   // 너무 붙어 있으면 다리가 안 보이니 조금 떼어 놓는다
+        grp.forEach(o => { const a = grp.find(m => m.id === o.link); if (!a) return;
+          const LA = bubbleLayout(a), LB = bubbleLayout(o); let dx = o.x - a.x, dy = o.y - a.y; const D = Math.hypot(dx, dy) || 1; const ux = dx / D, uy = dy / D;
+          const want = ellR(LA, ux, uy) + ellR(LB, -ux, -uy) + Math.max(LA.fs, LB.fs) * 2.6;
+          if (D < want) { const nx = a.x + ux * want, ny = a.y + uy * want; o.tx += nx - o.x; o.ty += ny - o.y; o.x = Math.round(nx); o.y = Math.round(ny); } });
+      }
+    }
+    else if (e.target.dataset.selp === 'noTail') { ov.noTail = e.target.checked; }
     else if (e.target.dataset.selp === 'style') {
       ov.style = e.target.value;
       // 콘티 쪽 값도 맞춰 둔다 (다시 동기화돼도 유지)
@@ -2899,12 +3013,15 @@ function bindCompose() {
     const selp = t.dataset.selp, pact = t.dataset.pact;
 
     if (selp === 'del') { deleteSel(); return; }
+    if (selp === 'merge') { mergeSel(t.dataset.mode); return; }
+    if (selp === 'unlink') { unlinkSel(); return; }
     if (!pact) return;
     if (pact === 'reset') {
       if (!(await uiConfirm({ title: '말풍선 위치 초기화', message: '이 페이지의 말풍선, 효과음, 캡션을 처음 위치로 되돌릴까요? (실행 취소로 되돌릴 수 있어요)', okText: '초기화' }))) return;
       snap(pi); resetOverlays(pi); sel = null; saveProject(); refreshSelBox(pi); drawCanvas(pi);
     }
     else if (pact === 'jpg') { if (isWT(pg)) await exportSingleLong(); else await exportPageJpg(pi); }
+    else if (pact === 'merge') mergeSel('fuse');
     else if (pact.startsWith('add-')) addOverlay(pact);
   });
   $('#sheet-back').addEventListener('click', closeSheet);
