@@ -72,3 +72,4 @@ button.small{min-height:36px;padding:6px 10px;font-size:13px}
   .page-card>.ph select{width:100%}
   .rowline .sp{flex-basis:80px}
 }
+.chk{display:flex;align-items:center;gap:8px;margin:6px 0}.chk input{width:auto;margin:0}

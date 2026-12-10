@@ -110,7 +110,7 @@ function loadSettings() {
   } catch (e) { /* ignore */ }
   return d;
 }
-const saveSettings = () => { try { localStorage.setItem(LS_SETTINGS, JSON.stringify(settings)); } catch (e) { console.warn(e); } };
+const saveSettings = () => { try { localStorage.setItem(LS_SETTINGS, JSON.stringify(settings)); } catch (e) { console.warn(e); } try { scheduleAutoSync(); } catch (e) { /* not ready */ } };
 
 function newProject() {
   return { id: uid(), script: '', pageCount: 2, range: '', extra: '', folder: '', pages: [] };
@@ -443,9 +443,92 @@ function bindSettings() {
   });
   $('#btn-demo').addEventListener('click', loadDemo);
   initBackup();
+  initSync();
   const hasKey = settings.naiKey || Object.values(settings.llm).some(v => v.key);
   $('#settings-details').open = !hasKey;
 }
+/* ===== 클라우드 동기화 (브라우저에서 암호화) ===== */
+const LS_SYNC_ID = 'naiComic.syncId';
+const te = new TextEncoder();
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+let syncCreds = null;   // {id, token, aesKey} 메모리에만 보관
+async function deriveCreds(userId, pw) {
+  const uid_ = userId.trim().toLowerCase();
+  const id = hex(await crypto.subtle.digest('SHA-256', te.encode('nai-comic-id:' + uid_)));
+  const base = await crypto.subtle.importKey('raw', te.encode(pw), 'PBKDF2', false, ['deriveBits', 'deriveKey']);
+  const pb = salt => ({ name: 'PBKDF2', salt: te.encode(salt + uid_), iterations: 310000, hash: 'SHA-256' });
+  const token = hex(await crypto.subtle.deriveBits(pb('nai-comic-auth:'), base, 256));
+  const aesKey = await crypto.subtle.deriveKey(pb('nai-comic-enc:'), base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  return { id, token, aesKey };
+}
+async function vaultCall(body) {
+  const r = await fetch('/api/vault', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  let j = {}; try { j = await r.json(); } catch (e) { /* ignore */ }
+  if (!r.ok) throw new Error(j.message || `서버 오류 (${r.status})`);
+  return j;
+}
+async function getCreds() {
+  const userId = $('#sy-id').value, pw = $('#sy-pw').value;
+  if (!userId.trim()) throw new Error('아이디를 입력하세요.');
+  if (pw.length < 10) throw new Error('비밀번호는 10자 이상이어야 합니다.');
+  if (!syncCreds || syncCreds.src !== userId + '\u0000' + pw) {
+    syncCreds = Object.assign(await deriveCreds(userId, pw), { src: userId + '\u0000' + pw });
+  }
+  try { if ($('#sy-remember').checked) localStorage.setItem(LS_SYNC_ID, userId); else localStorage.removeItem(LS_SYNC_ID); } catch (e) { /* ignore */ }
+  return syncCreds;
+}
+async function syncSave(c) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, c.aesKey, te.encode(JSON.stringify(settings)));
+  return vaultCall({ action: 'save', id: c.id, token: c.token, data: JSON.stringify({ v: 1, iv: b64(iv), ct: b64(ct) }) });
+}
+let autoSyncTimer = null;
+function scheduleAutoSync() {
+  if (!$('#sy-auto') || !$('#sy-auto').checked || !syncCreds) return;
+  clearTimeout(autoSyncTimer);
+  autoSyncTimer = setTimeout(async () => {
+    try { const r = await syncSave(syncCreds); setStatus('#sy-status', '자동 저장됨 ' + new Date(r.updatedAt).toLocaleTimeString()); }
+    catch (e) { setStatus('#sy-status', '자동 저장 실패: ' + e.message, true); }
+  }, 2000);
+}
+function initSync() {
+  const st = (t, err) => setStatus('#sy-status', t, err);
+  try { const sid = localStorage.getItem(LS_SYNC_ID); if (sid) { $('#sy-id').value = sid; $('#sy-remember').checked = true; } } catch (e) { /* ignore */ }
+  const busy = async (msg, fn) => {
+    const btns = ['#btn-sy-save', '#btn-sy-load', '#btn-sy-del'].map(s => $(s));
+    btns.forEach(b => b.disabled = true); st(msg);
+    try { await fn(); } catch (e) { st(e.message, true); } finally { btns.forEach(b => b.disabled = false); }
+  };
+  $('#btn-sy-save').addEventListener('click', () => busy('암호화해서 저장하는 중…', async () => {
+    const c = await getCreds(); const r = await syncSave(c);
+    st('서버에 저장했습니다. ' + new Date(r.updatedAt).toLocaleString());
+  }));
+  $('#btn-sy-load').addEventListener('click', () => busy('불러오는 중…', async () => {
+    const c = await getCreds();
+    const r = await vaultCall({ action: 'load', id: c.id, token: c.token });
+    const box = JSON.parse(r.data);
+    let plain;
+    try { plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, c.aesKey, unb64(box.ct)); }
+    catch (e) { throw new Error('복호화에 실패했습니다. 비밀번호를 확인하세요.'); }
+    localStorage.setItem(LS_SETTINGS, new TextDecoder().decode(plain));
+    try { sessionStorage.setItem('naiComic.syncMsg', '서버에서 설정을 불러왔습니다. (' + new Date(r.updatedAt).toLocaleString() + ' 저장본)'); } catch (e) { /* ignore */ }
+    location.reload();
+  }));
+  $('#btn-sy-del').addEventListener('click', () => busy('삭제하는 중…', async () => {
+    if (!confirm('서버에 보관된 설정을 지웁니다. 이 브라우저의 설정은 그대로 남습니다. 계속할까요?')) { st(''); return; }
+    const c = await getCreds(); await vaultCall({ action: 'delete', id: c.id, token: c.token });
+    st('서버 보관본을 삭제했습니다.');
+  }));
+  $('#sy-auto').addEventListener('change', async e => {
+    if (!e.target.checked) return;
+    try { await getCreds(); st('자동 저장을 켰습니다. 새로고침하면 다시 켜야 합니다.'); scheduleAutoSync(); }
+    catch (err) { e.target.checked = false; st(err.message, true); }
+  });
+  try { const m = sessionStorage.getItem('naiComic.syncMsg'); if (m) { st(m); sessionStorage.removeItem('naiComic.syncMsg'); $('#settings-details').open = true; } } catch (e) { /* ignore */ }
+}
+
 /* ===== 백업 ===== */
 function settingsForBackup(withKeys) {
   const s = JSON.parse(JSON.stringify(settings));

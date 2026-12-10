@@ -27,6 +27,20 @@
       <button type="button" id="btn-demo">데모 모드</button>
       <button type="button" id="btn-clear-all" class="danger">모두 지우기</button>
     </div>
+    <h3>클라우드 동기화</h3>
+    <p class="note">아이디와 비밀번호로 설정(API 키, 프롬프트, 캐릭터)을 암호화해서 서버에 보관합니다. 서버에는 암호문만 저장되어, 비밀번호를 잊으면 아무도 되살릴 수 없습니다. 비밀번호는 이 브라우저에 저장하지 않습니다.</p>
+    <div class="grid2">
+      <label>아이디<input type="text" id="sy-id" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
+      <label>비밀번호 (10자 이상)<input type="password" id="sy-pw" autocomplete="current-password"></label>
+    </div>
+    <label class="chk"><input type="checkbox" id="sy-remember"> 이 브라우저에 아이디 기억</label>
+    <label class="chk"><input type="checkbox" id="sy-auto"> 설정이 바뀌면 자동으로 서버에 저장 (이번 접속 동안)</label>
+    <div class="row-btns">
+      <button type="button" id="btn-sy-save">서버에 저장</button>
+      <button type="button" id="btn-sy-load">서버에서 불러오기</button>
+      <button type="button" id="btn-sy-del" class="danger">서버 보관본 삭제</button>
+    </div>
+    <p class="note" id="sy-status"></p>
     <h3>백업</h3>
     <p class="note">브라우저 데이터가 지워지면 설정과 작업도 사라집니다. 파일로 백업해 두고, 다른 기기나 브라우저에서는 불러오기로 옮기세요. 키를 포함한 백업 파일은 남에게 보내지 마세요.</p>
     <label class="chk"><input type="checkbox" id="bk-keys"> 백업에 API 키 포함</label>
