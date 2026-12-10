@@ -1602,12 +1602,12 @@ async function callLLM(system, user) {
       });
       if (!r.ok) throw await errOf(r);
       const j = await r.json();
-      if (j.stop_reason === 'max_tokens') console.warn('Claude 응답이 길이 제한으로 잘렸어요.');
+      if (j.stop_reason === 'max_tokens') llmTruncated = true;
       return (j.content || []).filter(x => x.type === 'text').map(x => x.text || '').join('');
     }
     if (p === 'gemini') {
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(c.model.replace(/^models\//, ''))}:generateContent`;
-      const gc = { responseMimeType: 'application/json' };
+      const gc = { responseMimeType: 'application/json', maxOutputTokens: 65536 };
       if (withEff && eff) gc.thinkingConfig = { thinkingLevel: eff.toUpperCase() };
       const r = await fetch(url, {
         method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': c.key },
@@ -1617,7 +1617,7 @@ async function callLLM(system, user) {
       const j = await r.json();
       const cand = (j.candidates || [])[0];
       if (!cand) throw new Error('Gemini가 응답을 주지 않았어요' + (j.promptFeedback?.blockReason ? ` (차단: ${j.promptFeedback.blockReason})` : '.'));
-      if (cand.finishReason === 'MAX_TOKENS') console.warn('Gemini 응답이 길이 제한으로 잘렸어요.');
+      if (cand.finishReason === 'MAX_TOKENS') llmTruncated = true;
       return (cand.content?.parts || []).filter(x => !x.thought).map(x => x.text || '').join('');
     }
     let base = { openai: 'https://api.openai.com/v1', openrouter: 'https://openrouter.ai/api/v1' }[p];
@@ -1630,6 +1630,7 @@ async function callLLM(system, user) {
     });
     if (!r.ok) throw await errOf(r);
     const j = await r.json();
+    if (j.choices?.[0]?.finish_reason === 'length') llmTruncated = true;
     return j.choices?.[0]?.message?.content || '';
   };
   try { return await send(true); }
@@ -1658,9 +1659,9 @@ function extractJsonValues(text) {
       else if (ch === '{' || ch === '[') depth++;
       else if (ch === '}' || ch === ']') { depth--; if (depth === 0) { end = k; break; } }
     }
-    if (end < 0) {   // 잘린 응답: 남은 걸 닫아 본다
-      const frag = t.slice(start);
-      try { out.push(JSON.parse(closeJson(frag))); } catch (e) { /* ignore */ }
+    if (end < 0) {   // 잘린 응답: 마지막 완성된 값까지 거슬러 올라가며 닫아 본다
+      const v = repairTruncated(t.slice(start));
+      if (v !== undefined) { out.push(v); llmTruncated = true; }
       break;
     }
     const chunk = t.slice(start, end + 1);
@@ -1669,6 +1670,21 @@ function extractJsonValues(text) {
     i = end + 1;
   }
   return out;
+}
+let llmTruncated = false;
+function repairTruncated(frag) {
+  try { return JSON.parse(closeJson(frag)); } catch (e) { /* 다음 방법 */ }
+  // 문자열 밖의 쉼표·여는 괄호 위치를 뒤에서부터 잘라 본다
+  const cuts = []; let inStr = false, esc_ = false;
+  for (let k = 0; k < frag.length; k++) {
+    const ch = frag[k];
+    if (inStr) { if (esc_) esc_ = false; else if (ch === '\\') esc_ = true; else if (ch === '"') inStr = false; continue; }
+    if (ch === '"') inStr = true; else if (ch === ',') cuts.push(k); else if (ch === '{' || ch === '[') cuts.push(k + 1);
+  }
+  for (let i = cuts.length - 1, n = 0; i >= 0 && n < 400; i--, n++) {
+    try { return JSON.parse(closeJson(frag.slice(0, cuts[i]))); } catch (e) { /* 더 앞으로 */ }
+  }
+  return undefined;
 }
 function closeJson(frag) {
   let inStr = false, esc_ = false; const st = [];
@@ -1693,6 +1709,11 @@ function parseJsonLoose(text) {
     if (!v.pages && !v.panels && (v.layout || v.prompt)) (v.layout ? pages : panels).push(v);
   }
   if (!pages.length && !panels.length) { const e = new Error('AI 응답에 컷 정보(pages/panels)가 없어요.'); e.raw = text; throw e; }
+  // 잘린 응답이면 마지막 컷은 쓰다 만 것이라 버린다
+  if (llmTruncated) {
+    if (panels.length > 1) panels.pop();
+    else if (pages.length) { const lp = pages[pages.length - 1]; if (Array.isArray(lp.panels) && lp.panels.length > 1) lp.panels.pop(); else if (pages.length > 1) pages.pop(); }
+  }
   const r = {}; if (fmt) r.format = fmt; if (pages.length) r.pages = pages; if (panels.length) r.panels = panels;
   return r;
 }
@@ -1759,6 +1780,7 @@ async function splitScript() {
   const btn = $('#btn-split'); btn.disabled = true;
   setStatus('#split-status', 'LLM에 요청 중... (최대 1~2분)');
   try {
+    llmTruncated = false;
     const out = await callLLM(project.format === 'webtoon' ? buildWebtoonSystemPrompt() : buildSystemPrompt(), buildUserPrompt());
     let parsed;
     try { parsed = parseJsonLoose(out); } catch (pe) { pe.raw = pe.raw || out; throw pe; }
@@ -1769,7 +1791,12 @@ async function splitScript() {
     await ensureFonts(allText);
     pages.forEach((_, i) => syncOverlays(i));
     saveProjectNow(); renderStory(); renderCompose();
-    setStatus('#split-status', project.format === 'webtoon' ? `완료: 웹툰 ${pages[0].panels.length}컷` : `완료: ${pages.length}페이지, ${pages.reduce((a, p) => a + p.panels.length, 0)}컷`);
+    const nCut = pages.reduce((a, p) => a + p.panels.length, 0);
+    setStatus('#split-status', project.format === 'webtoon' ? `완료: 웹툰 ${nCut}컷` : `완료: ${pages.length}페이지, ${nCut}컷`);
+    if (llmTruncated) {
+      setStatus('#split-status', `AI 응답이 길이 제한으로 잘려서 앞의 ${nCut}컷만 가져왔어요.`, true);
+      uiAlert({ title: '응답이 중간에 잘렸어요', message: `AI가 답을 끝까지 쓰지 못해서 완성된 앞부분 ${nCut}컷만 가져왔어요.\n\n· 대본을 나눠서 두 번에 걸쳐 나누거나\n· 페이지(컷) 수를 줄이거나\n· 추론 설정을 낮추면(생각에 쓰는 분량이 줄어요) 끝까지 나올 가능성이 커요.`, okText: '확인' });
+    }
     showTab('edit', { scroll: true });
   } catch (e) {
     console.error(e); setStatus('#split-status', e.message, true);
