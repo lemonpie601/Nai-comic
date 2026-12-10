@@ -469,6 +469,7 @@ function resetOverlays(pi) {
 }
 
 /* ===== 페이지 렌더링 ===== */
+function handleR() { return Math.max(14, (coarse() ? 13 : 9) * uiK); }
 function drawPage(ctx, pi, edit) {
   const pg = project.pages[pi];
   ctx.save();
@@ -557,7 +558,8 @@ function drawOverlay(ctx, ov, edit, selected) {
       if (ov.speaker) { ctx.font = fontStr(400, 20); ctx.fillStyle = '#c33'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillText(ov.speaker, cx - a + 8, cy - b - 6); }
       if (selected) {
         ctx.setLineDash([8, 6]); ctx.lineDashOffset = antsOff; ctx.strokeStyle = '#2a6fdb'; ctx.lineWidth = 3; ctx.strokeRect(cx - a - 6, cy - b - 6, a * 2 + 12, b * 2 + 12); ctx.setLineDash([]);
-        ctx.beginPath(); ctx.arc(ov.tx, ov.ty, 14, 0, Math.PI * 2); ctx.fillStyle = '#2a6fdb'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
+        const hr = handleR(); ctx.beginPath(); ctx.arc(ov.tx, ov.ty, hr, 0, Math.PI * 2); ctx.fillStyle = tailMode ? '#e2533c' : '#2a6fdb'; ctx.fill(); ctx.lineWidth = Math.max(3, hr / 5); ctx.strokeStyle = '#fff'; ctx.stroke();
+        if (tailMode) { ctx.beginPath(); ctx.arc(ov.tx, ov.ty, hr * 1.7, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(226,83,60,.55)'; ctx.lineWidth = Math.max(2, hr / 6); ctx.stroke(); }
       }
     }
   } else if (ov.type === 'sfx') {
@@ -580,28 +582,30 @@ function drawOverlay(ctx, ov, edit, selected) {
   ctx.restore();
 }
 
-function hitTest(pi, x, y) {
+let uiK = 1, tailMode = false;                       // uiK: 캔버스 픽셀 / 화면 픽셀
+const coarse = () => matchMedia('(pointer:coarse)').matches;
+function hitTest(pi, x, y, tol = 0) {
   const pg = project.pages[pi];
   // 선택된 말풍선의 꼬리 핸들 우선
   if (sel && sel.pi === pi) {
     const so = (pg.overlays || []).find(o => o.id === sel.id);
-    if (so && so.type === 'bubble' && Math.hypot(x - so.tx, y - so.ty) <= 30) return { ov: so, part: 'tail' };
+    if (so && so.type === 'bubble' && Math.hypot(x - so.tx, y - so.ty) <= Math.max(30, handleR() + tol)) return { ov: so, part: 'tail' };
   }
   const rank = { sfx: 0, caption: 1, bubble: 2 };
   const ovs = (pg.overlays || []).slice().sort((a, b) => rank[b.type] - rank[a.type]);
   for (const ov of ovs) {
     if (ov.type === 'bubble') {
       const L = bubbleLayout(ov);
-      const nx = (x - ov.x) / (L.bw / 2 + 6), ny = (y - ov.y) / (L.bh / 2 + 6);
+      const nx = (x - ov.x) / (L.bw / 2 + 6 + tol), ny = (y - ov.y) / (L.bh / 2 + 6 + tol);
       if (nx * nx + ny * ny <= 1) return { ov, part: 'body' };
     } else if (ov.type === 'sfx') {
       const L = sfxLayout(ov), a = -(ov.rot || 0) * Math.PI / 180;
       const dx = x - ov.x, dy = y - ov.y;
       const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
-      if (Math.abs(lx) <= L.w / 2 + 10 && Math.abs(ly) <= L.h / 2 + 10) return { ov, part: 'body' };
+      if (Math.abs(lx) <= L.w / 2 + 10 + tol && Math.abs(ly) <= L.h / 2 + 10 + tol) return { ov, part: 'body' };
     } else {
       const L = capLayout(ov);
-      if (x >= ov.x - 6 && x <= ov.x + L.w + 6 && y >= ov.y - 6 && y <= ov.y + L.h + 6) return { ov, part: 'body' };
+      if (x >= ov.x - 6 - tol && x <= ov.x + L.w + 6 + tol && y >= ov.y - 6 - tol && y <= ov.y + L.h + 6 + tol) return { ov, part: 'body' };
     }
   }
   return null;
@@ -1860,6 +1864,7 @@ function fitWidth() {
 function applyZoom() {
   const cv = document.getElementById('cv-' + curPage); if (!cv) return;
   cv.style.width = Math.round(fitWidth() * zoom) + 'px';
+  uiK = cv.width / Math.max(1, Math.round(fitWidth() * zoom));
   $('#zoom-val').textContent = zoom === 1 ? '맞춤' : Math.round(zoom * 100) + '%';
 }
 function setZoom(z, anchor) {
@@ -1899,8 +1904,9 @@ function updateHistBtns() {
 }
 
 /* 바텀시트 (폰·태블릿) */
-function openSheet(tools) {
+function openSheet(tools, full) {
   const ws = $('#ws');
+  $('#inspector').classList.toggle('full', !!tools || !!full);
   ws.classList.toggle('show-tools', !!tools);
   $('#btn-page-tools').setAttribute('aria-expanded', tools ? 'true' : 'false');
   $('#insp-title').textContent = tools ? '페이지 도구' : selLabel();
@@ -1929,7 +1935,7 @@ function revealSel() {
     const ov = selOv(), cv = document.getElementById('cv-' + curPage); if (!ov || !cv) return;
     const r = cv.getBoundingClientRect(), k = r.width / cv.width, bb = overlayBBox(ov);
     const top = r.top + bb[1] * k, bottom = r.top + bb[3] * k;
-    const sheetTop = window.innerHeight - Math.min(window.innerHeight * 0.52, 520);
+    const sheetTop = window.innerHeight - $('#inspector').offsetHeight;
     const st = $('#stage');
     if (bottom > sheetTop - 12) {
       const d = bottom - (sheetTop - 24);
@@ -1957,30 +1963,39 @@ function selOv() { if (!sel || !project.pages[sel.pi]) return null; return (proj
 function attachCanvas(pi) {
   const cv = document.getElementById('cv-' + pi);
   let drag = null, press = null;
-  const toPage = e => { const r = cv.getBoundingClientRect(); const s = cv.width / r.width; return { x: (e.clientX - r.left) * s, y: (e.clientY - r.top) * s, s }; };
+  const toPage = e => { const r = cv.getBoundingClientRect(); const s_ = cv.width / r.width; return { x: (e.clientX - r.left) * s_, y: (e.clientY - r.top) * s_, s: s_ }; };
   const clearPress = () => { if (press) { clearTimeout(press.t); press = null; } };
-  const focusText = () => { openSheet(false); setTimeout(() => { const ta = document.getElementById('selta-' + pi); if (ta) { ta.focus(); ta.select(); } }, 60); };
+  const focusText = () => { openSheet(false, true); setTimeout(() => { const ta = document.getElementById('selta-' + pi); if (ta) { ta.focus(); ta.select(); } }, 80); };
+  // 손가락: 말풍선 위이거나 이미 무언가를 고른 상태면 화면 스크롤 대신 이동에 쓴다
   cv.addEventListener('touchstart', e => {
     const t = e.touches[0]; if (!t || e.touches.length > 1) return;
-    const p = toPage(t); if (hitTest(pi, p.x, p.y)) e.preventDefault();
+    const p = toPage(t);
+    if (hitTest(pi, p.x, p.y, 16 * p.s) || (sel && sel.pi === pi)) e.preventDefault();
   }, { passive: false });
   cv.addEventListener('pointerdown', e => {
     if (e.button > 0) return;
-    const p = toPage(e);
-    const h = hitTest(pi, p.x, p.y);
-    if (!h) { if (sel && sel.pi === pi) selectOv(pi, null); return; }
-    cv.setPointerCapture(e.pointerId);
-    const changed = !sel || sel.pi !== pi || sel.id !== h.ov.id;
-    drag = { ov: h.ov, part: h.part, sx: p.x, sy: p.y, ox: h.ov.x, oy: h.ov.y, otx: h.ov.tx, oty: h.ov.ty, moved: false };
-    press = { t: setTimeout(() => { if (drag && !drag.moved) { drag = null; focusText(); } }, 600) };
+    const p = toPage(e), touch = e.pointerType !== 'mouse';
+    const h = hitTest(pi, p.x, p.y, (touch ? 16 : 3) * p.s);
+    const cur = selOv();
+    let ov = null, part = 'body', pad = false;
+    if (h) {
+      ov = h.ov; part = h.part;
+      if (tailMode && ov.type === 'bubble' && cur && cur.id === ov.id) part = 'tail';
+      if (!cur || cur.id !== ov.id) selectOv(pi, ov.id); else drawCanvas(pi);
+    } else if (cur && sel.pi === pi && touch) {
+      // 트랙패드처럼: 빈 곳을 끌어도 고른 것이 따라 움직인다 (손가락이 말풍선을 가리지 않게)
+      ov = cur; pad = true; part = tailMode && ov.type === 'bubble' ? 'tail' : 'body';
+    } else { if (sel && sel.pi === pi) selectOv(pi, null); return; }
+    try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    drag = { ov, part, pad, sx: p.x, sy: p.y, ox: ov.x, oy: ov.y, otx: ov.tx, oty: ov.ty, moved: false };
+    if (!pad) press = { t: setTimeout(() => { if (drag && !drag.moved) { drag = null; focusText(); } }, 550) };
     cv.classList.add('grabbing');
-    if (changed) selectOv(pi, h.ov.id); else drawCanvas(pi);
   });
   cv.addEventListener('pointermove', e => {
-    if (!drag) { if (e.pointerType === 'mouse') { const p = toPage(e); cv.classList.toggle('grab', !!hitTest(pi, p.x, p.y)); } return; }
+    if (!drag) { if (e.pointerType === 'mouse') { const p = toPage(e); cv.classList.toggle('grab', !!hitTest(pi, p.x, p.y, 3 * p.s)); } return; }
     const p = toPage(e), dx = p.x - drag.sx, dy = p.y - drag.sy;
     if (!drag.moved && Math.hypot(dx, dy) < 6 * p.s) return;
-    if (!drag.moved) snap(pi);
+    if (!drag.moved) { snap(pi); $('#ws').classList.add('dragging'); }
     drag.moved = true; clearPress();
     const ov = drag.ov;
     if (drag.part === 'tail') { ov.tx = Math.round(drag.otx + dx); ov.ty = Math.round(drag.oty + dy); }
@@ -1990,17 +2005,47 @@ function attachCanvas(pi) {
     }
     drawCanvas(pi);
   });
-  const end = () => { clearPress(); cv.classList.remove('grabbing'); if (drag && drag.moved) saveProject(); drag = null; };
+  const end = () => {
+    clearPress(); cv.classList.remove('grabbing'); $('#ws').classList.remove('dragging');
+    if (drag && drag.moved) saveProject();
+    else if (drag && drag.pad) selectOv(pi, null);           // 빈 곳을 톡 누르면 선택 해제
+    drag = null;
+  };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
-  cv.addEventListener('dblclick', e => { const p = toPage(e); if (hitTest(pi, p.x, p.y)) focusText(); });
+  cv.addEventListener('dblclick', e => { const p = toPage(e); if (hitTest(pi, p.x, p.y, 3 * p.s)) focusText(); });
 }
 function refreshSelBox(pi) {
   const box = document.getElementById('selbox-' + pi); if (!box) return;
   const ov = (sel && sel.pi === pi) ? selOv() : null;
   $('#insp-title').textContent = $('#ws').classList.contains('show-tools') ? '페이지 도구' : selLabel();
-  if (!ov) { box.innerHTML = '<span class="none">캔버스에서 말풍선, 효과음, 캡션을 누르면 여기서 고칠 수 있어요.</span>'; return; }
+  if (!ov) { tailMode = false; box.innerHTML = '<span class="none">캔버스에서 말풍선, 효과음, 캡션을 누르면 여기서 고칠 수 있어요.</span>'; return; }
+  if (ov.type !== 'bubble') tailMode = false;
   const range = { bubble: [18, 64], sfx: [30, 260], caption: [16, 54] }[ov.type];
-  box.innerHTML = `
+  const arrow = d => `<svg viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(${{ u: -90, d: 90, l: 180, r: 0 }[d]}deg)"><use href="#i-chev"/></svg>`;
+  let html = `
+    <div class="sel-quick">
+      <div class="pad" role="group" aria-label="조금씩 옮기기">
+        <button type="button" class="pu" data-nudge="u" aria-label="위로">${arrow('u')}</button>
+        <button type="button" class="pl" data-nudge="l" aria-label="왼쪽으로">${arrow('l')}</button>
+        <span class="pad-c">${tailMode ? '꼬리' : '이동'}</span>
+        <button type="button" class="pr" data-nudge="r" aria-label="오른쪽으로">${arrow('r')}</button>
+        <button type="button" class="pd" data-nudge="d" aria-label="아래로">${arrow('d')}</button>
+      </div>
+      <div class="q-acts">
+        <div class="q-size" role="group" aria-label="크기">
+          <button type="button" data-q="smaller" aria-label="작게"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-minus"/></svg></button>
+          <span class="q-size-v">${ov.size}</span>
+          <button type="button" data-q="bigger" aria-label="크게"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"/></svg></button>
+        </div>
+        <button type="button" class="q-btn" data-q="text">문구</button>
+        ${ov.type === 'bubble' ? `<button type="button" class="q-btn" data-q="tail" aria-pressed="${tailMode}">꼬리</button>` : '<button type="button" class="q-btn" data-q="more">세부</button>'}
+        <button type="button" class="q-btn danger" data-selp="del">삭제</button>
+      </div>
+      <p class="q-hint">${tailMode ? '캔버스 빈 곳을 끌면 꼬리 끝이 움직여요.' : '빈 곳을 끌어도 따라 움직여요. 빈 곳을 톡 누르면 선택 해제.'}</p>
+    </div>
+    <div class="sel-full">`;
+  html += `
+
     <label>문구<textarea id="selta-${pi}" rows="2">${esc(ov.text)}</textarea></label>
     <label>폰트 <select data-selp="font">${fontOptionsHtml(ov.font || '', ov.type === 'sfx' ? '기본 (Noto Sans KR 굵게)' : '기본 (Noto Sans KR)')}</select></label>
     <label>크기 <input type="range" data-selp="size" min="${range[0]}" max="${range[1]}" value="${ov.size}"></label>
@@ -2012,7 +2057,9 @@ function refreshSelBox(pi) {
       <label><input type="color" data-selp="fill" value="${ov.fill || '#000000'}" aria-label="글자색">글자색</label>
       <label><input type="color" data-selp="stroke" value="${ov.stroke || '#ffffff'}" aria-label="외곽선색">외곽선색</label>
     </div>` : ''}
-    <button type="button" class="small danger" data-selp="del">삭제</button>`;
+    <button type="button" class="small danger desk-del" data-selp="del">삭제</button>
+    </div>`;
+  box.innerHTML = html;
 }
 function addOverlay(kind) {
   const pi = curPage, pg = project.pages[pi]; if (!pg) return;
@@ -2071,7 +2118,23 @@ function bindCompose() {
     if (t.id === 'btn-page-tools') { const on = $('#ws').classList.contains('show-tools') && ($('#ws').classList.contains('sheet-open') || isDesk()); if (on) closeSheet(); else openSheet(true); return; }
     if (t.id === 'insp-close') { if (sel) selectOv(curPage, null); closeSheet(); return; }
     if (!pg) return;
+    if (t.dataset.q) {
+      const ov = selOv(); if (!ov) return;
+      const q = t.dataset.q;
+      if (q === 'text') { openSheet(false, true); setTimeout(() => { const ta = document.getElementById('selta-' + pi); if (ta) { ta.focus(); ta.select(); } }, 80); }
+      else if (q === 'more') openSheet(false, true);
+      else if (q === 'tail') { tailMode = !tailMode; refreshSelBox(pi); drawCanvas(pi); }
+      else if (q === 'smaller' || q === 'bigger') {
+        const range = { bubble: [18, 64], sfx: [30, 260], caption: [16, 54] }[ov.type], st = ov.type === 'sfx' ? 8 : 2;
+        snap(pi); ov.size = clamp(ov.size + (q === 'bigger' ? st : -st), range[0], range[1]);
+        saveProject(); drawCanvas(pi);
+        const v = $('.q-size-v', $('#inspector')); if (v) v.textContent = ov.size;
+        const r = $('[data-selp=size]', $('#inspector')); if (r) r.value = ov.size;
+      }
+      return;
+    }
     const selp = t.dataset.selp, pact = t.dataset.pact;
+
     if (selp === 'del') { deleteSel(); return; }
     if (!pact) return;
     if (pact === 'reset') {
@@ -2082,6 +2145,30 @@ function bindCompose() {
     else if (pact.startsWith('add-')) addOverlay(pact);
   });
   $('#sheet-back').addEventListener('click', closeSheet);
+  // 방향 버튼: 누르고 있으면 계속, 점점 빠르게
+  (() => {
+    let timer = null;
+    const stop = () => { if (timer) { clearTimeout(timer); timer = null; saveProject(); } };
+    sec.addEventListener('pointerdown', e => {
+      const b = e.target.closest('[data-nudge]'); if (!b) return;
+      e.preventDefault();
+      const ov = selOv(); if (!ov) return;
+      const d = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] }[b.dataset.nudge];
+      snap(curPage);
+      let n = 0;
+      const step = () => {
+        const k = Math.max(1, Math.round(uiK * (n < 6 ? 1 : n < 16 ? 3 : 6)));
+        if (tailMode && ov.type === 'bubble') { ov.tx += d[0] * k; ov.ty += d[1] * k; }
+        else { ov.x += d[0] * k; ov.y += d[1] * k; if (ov.type === 'bubble') { ov.tx += d[0] * k; ov.ty += d[1] * k; } }
+        drawCanvas(curPage); n++;
+        timer = setTimeout(step, n === 1 ? 320 : 50);
+      };
+      step();
+    });
+    ['pointerup', 'pointercancel'].forEach(ev => window.addEventListener(ev, stop));
+    sec.addEventListener('pointerout', e => { if (timer && e.target.closest && e.target.closest('[data-nudge]') && !e.target.closest('[data-nudge]').contains(e.relatedTarget)) stop(); });
+  })();
+
   $('#queue').addEventListener('click', e => {
     const r = e.target.closest('[data-retry]');
     if (r) { const [pi, qi] = r.dataset.retry.split(':').map(Number); regenOne(pi, qi); return; }
@@ -2094,7 +2181,13 @@ function bindCompose() {
     const ins = $('#inspector'); let y0 = null;
     ins.addEventListener('pointerdown', e => { if (e.target.closest('.sheet-handle, .insp-head') && !e.target.closest('button')) { y0 = e.clientY; ins.setPointerCapture(e.pointerId); } });
     ins.addEventListener('pointermove', e => { if (y0 === null || isDesk()) return; const d = Math.max(0, e.clientY - y0); ins.style.transform = `translateY(${d}px)`; });
-    const up = e => { if (y0 === null) return; const d = e.clientY - y0; y0 = null; ins.style.transform = ''; if (d > 70) { if (sel) selectOv(curPage, null); closeSheet(); } };
+    ins.addEventListener('pointermove', e => { if (y0 === null || isDesk()) return; if (e.clientY - y0 < -40) ins.classList.add('full'); });
+    const up = e => {
+      if (y0 === null) return; const d = e.clientY - y0; y0 = null; ins.style.transform = '';
+      if (Math.abs(d) < 6) { if (!e.target.closest('button')) ins.classList.toggle('full'); return; }
+      if (d > 70) { if (ins.classList.contains('full') && sel && !$('#ws').classList.contains('show-tools')) ins.classList.remove('full'); else { if (sel) selectOv(curPage, null); closeSheet(); } }
+    };
+
     ins.addEventListener('pointerup', up); ins.addEventListener('pointercancel', up);
   })();
   // Ctrl+휠 확대 (데스크톱)
@@ -2301,20 +2394,42 @@ function ensureDemoToggle() {
 
 /* ===== 셸: 설정 항목 내비, 상태 표시, 보조 동작 ===== */
 function bindShell() {
-  // 설정 항목 내비 (데스크톱에서는 한 항목씩, 폰에서는 접이식)
-  const groups = $$('.set-body > .group'), nav = $('#set-nav');
+  // 설정 항목: 데스크톱은 왼쪽 목록 + 오른쪽 내용, 폰·태블릿은 목록 -> 하위 화면
+  const groups = $$('.set-body > .group'), nav = $('#set-nav'), secS = $('#sec-settings');
   const LS_SETG = 'naiComic.setGroup.v1';
-  nav.innerHTML = groups.map(g => `<button type="button" data-setg="${g.dataset.g}"><span>${esc($('.g-title', g).textContent)}</span><span class="tag" data-setchip="${g.dataset.g}" hidden></span></button>`).join('');
-  const showGroup = id => {
-    groups.forEach(g => { const on = g.dataset.g === id; g.classList.toggle('is-current', on); if (on && isDesk() && g.tagName === 'DETAILS') g.open = true; });
+  const GI = { start: 'i-play', nai: 'i-generate', llm: 'i-input', style: 'i-edit', chars: 'i-bubble', fonts: 'i-caption', sync: 'i-refresh', backup: 'i-export' };
+  nav.innerHTML = groups.map(g => `<button type="button" data-setg="${g.dataset.g}" class="${g.dataset.g === 'start' ? 'sn-start' : ''}">
+      <span class="sn-ic" aria-hidden="true"><svg><use href="#${GI[g.dataset.g] || 'i-settings'}"/></svg></span>
+      <span class="sn-t"><b>${esc($('.g-title', g).textContent)}</b><small>${esc(($('.g-help', g) || {}).textContent || '')}</small></span>
+      <span class="tag" data-setchip="${g.dataset.g}" hidden></span>
+      <svg class="sn-chev" aria-hidden="true"><use href="#i-chev"/></svg></button>`).join('');
+  const back = document.createElement('button');
+  back.type = 'button'; back.className = 'sub-back'; back.innerHTML = '<svg aria-hidden="true"><use href="#i-chev"/></svg><span>설정</span>';
+  $('.set-body').prepend(back);
+  let curG = 'start';
+  const showGroup = (id, fromNav) => {
+    curG = id;
+    groups.forEach(g => { const on = g.dataset.g === id; g.classList.toggle('is-current', on); if (on && g.tagName === 'DETAILS') g.open = true; });
     $$('[data-setg]', nav).forEach(b => b.setAttribute('aria-current', b.dataset.setg === id ? 'true' : 'false'));
+    if (!isDesk()) {
+      secS.classList.toggle('sub', !!fromNav && id !== 'start');
+      const tt = $('#top-title'); if (tt) tt.textContent = secS.classList.contains('sub') ? $('.g-title', groups.find(g => g.dataset.g === id)).textContent : '설정';
+    }
     try { localStorage.setItem(LS_SETG, id); } catch (e) { /* ignore */ }
   };
-  nav.addEventListener('click', e => { const b = e.target.closest('[data-setg]'); if (b) { showGroup(b.dataset.setg); window.scrollTo(0, 0); } });
+  const leaveSub = () => { secS.classList.remove('sub'); const tt = $('#top-title'); if (tt && curTab === 'settings') tt.textContent = '설정'; window.scrollTo(0, 0); };
+  window.__leaveSettingsSub = leaveSub;
+  back.addEventListener('click', leaveSub);
+  nav.addEventListener('click', e => {
+    const b = e.target.closest('[data-setg]'); if (!b) return;
+    showGroup(b.dataset.setg, true); window.scrollTo(0, 0);
+    if (!isDesk()) requestAnimationFrame(() => back.focus({ preventScroll: true }));
+  });
+  document.addEventListener('click', e => { const b = e.target.closest('[data-setopen]'); if (b) { showGroup(b.dataset.setopen, true); window.scrollTo(0, 0); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && secS.classList.contains('sub') && !document.body.classList.contains('modal-open') && curTab === 'settings') leaveSub(); });
   let g0 = null; try { g0 = localStorage.getItem(LS_SETG); } catch (e) { /* ignore */ }
-  showGroup(groups.some(g => g.dataset.g === g0) ? g0 : 'start');
-  // 폰: 키가 없으면 NovelAI 항목을 펼쳐 둔다
-  if (!settings.naiKey) { const n = $('.group[data-g=nai]'); if (n) n.open = true; }
+  showGroup(isDesk() && groups.some(g => g.dataset.g === g0) ? g0 : 'start');
+  matchMedia('(min-width:1024px)').addEventListener('change', ev => { if (ev.matches) { secS.classList.remove('sub'); showGroup(curG === 'start' ? 'start' : curG); } else secS.classList.remove('sub'); });
   // 키 보기/숨기기
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-reveal]'); if (!b) return;
@@ -2442,6 +2557,7 @@ function showTab(tab, opts = {}) {
     if (anim) secs.filter(x => !x.hidden).forEach(x => { x.classList.add('tab-in'); setTimeout(() => x.classList.remove('tab-in'), 260); });
     if (changed || opts.scroll) window.scrollTo(0, 0);
     setBarHidden(false);
+    if (tab !== 'settings' && window.__leaveSettingsSub && $('#sec-settings').classList.contains('sub')) $('#sec-settings').classList.remove('sub');
     if (tab === 'generate') { applyZoom(); drawAll(); startAnts(); renderQueue(); }
     else closeSheet();
     const tt = $('#top-title'); if (tt) tt.textContent = { settings: '설정', input: '콘티 입력', edit: '컷 편집', generate: '생성·배치', export: '내보내기' }[tab];
