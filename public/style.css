@@ -966,3 +966,26 @@ label > .stepper{display:flex;width:max-content;margin-top:6px}
 .link-ctl .lc-t{width:100%;font-size:13px;font-weight:700;color:var(--mut)}
 .link-ctl select{flex:1 1 9em}
 .lc-chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;margin:0}
+
+/* ===== 폰·태블릿: 선택 편집 막대 ===== */
+.ctx-bar[hidden],.cx-pop[hidden],.cx-compose[hidden]{display:none!important}
+@media (max-width:1023px){
+  .ws.has-sel .tool-pill:not(.ctx-bar){display:none}
+  .ctx-bar{gap:2px}
+  .ctx-bar .tool{min-width:52px}
+  .ctx-bar .tool.on{background:var(--acc-soft);color:var(--acc-text)}
+  .ctx-bar .cx-size{display:inline-flex;align-items:center;margin:0 2px;padding:0 2px;border-radius:14px;background:var(--field);box-shadow:var(--clay-in)}
+  .ctx-bar .cx-size .tool{min-width:36px;min-height:44px}
+  .ctx-bar .cx-size .tool svg{width:18px;height:18px}
+  .cx-size-v{min-width:2em;text-align:center;font-size:13px;font-weight:800;font-variant-numeric:tabular-nums}
+  .ctx-bar .cx-del{color:var(--danger)}
+  .cx-pop{position:fixed;z-index:32;left:12px;right:12px;bottom:calc(var(--tab-h) + var(--safe-b) + 14px + 72px);display:flex;gap:8px;overflow-x:auto;padding:8px;border-radius:20px;background:var(--surface);box-shadow:var(--clay-lift);scrollbar-width:none;animation:addPop 200ms var(--spring)}
+  .cx-pop::-webkit-scrollbar{display:none}
+  .cx-chip{flex:0 0 auto;min-height:40px;padding:0 14px;border:0;border-radius:99px;background:var(--field);box-shadow:var(--clay-in);color:var(--ink);font-size:14px;font-weight:700;white-space:nowrap;cursor:pointer}
+  .cx-chip.on{background:var(--acc);color:var(--acc-ink,#fff);box-shadow:var(--clay-sm)}
+  .cx-compose{position:fixed;z-index:45;left:10px;right:10px;bottom:calc(var(--safe-b) + 8px);display:flex;gap:8px;align-items:flex-end;padding:8px;border-radius:22px;background:var(--surface);box-shadow:var(--clay-lift)}
+  .cx-compose textarea{flex:1 1 auto;min-height:44px;max-height:120px;resize:none;font-size:16px;line-height:1.4;padding:10px 14px;border-radius:16px}
+  .cx-compose .btn{min-height:44px;flex:0 0 auto}
+  body.cx-typing .ctx-bar,body.cx-typing .cx-pop,body.cx-typing .rail{display:none!important}
+}
+@media (min-width:600px) and (max-width:1023px){ .cx-pop{left:calc(50% - 260px + 44px);right:auto;width:520px} }

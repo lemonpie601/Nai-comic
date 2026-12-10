@@ -341,6 +341,19 @@
       </div>
       <div class="stage" id="stage"><div id="compose"></div></div>
       <div class="gen-chip" id="gen-chip" hidden></div>
+      <div class="tool-pill ctx-bar" id="ctx-bar" role="toolbar" aria-label="선택한 항목 편집" hidden>
+        <button type="button" class="tool" data-cx="text"><svg aria-hidden="true"><use href="#i-caption"/></svg><span>문구</span></button>
+        <button type="button" class="tool" data-cx="style" aria-expanded="false"><svg aria-hidden="true"><use href="#i-bubble"/></svg><span>모양</span></button>
+        <span class="cx-size" role="group" aria-label="크기"><button type="button" class="tool icon" data-cx="smaller" aria-label="작게"><svg aria-hidden="true"><use href="#i-minus"/></svg></button><span class="cx-size-v" id="cx-size-v">32</span><button type="button" class="tool icon" data-cx="bigger" aria-label="크게"><svg aria-hidden="true"><use href="#i-plus"/></svg></button></span>
+        <button type="button" class="tool" data-cx="tail" aria-pressed="false"><svg aria-hidden="true"><use href="#i-sfx"/></svg><span>꼬리</span></button>
+        <button type="button" class="tool icon" data-cx="more" aria-label="더보기"><svg aria-hidden="true"><use href="#i-more"/></svg></button>
+        <button type="button" class="tool icon cx-del" data-cx="del" aria-label="삭제"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+      <div class="cx-pop" id="cx-pop" hidden></div>
+      <div class="cx-compose" id="cx-compose" hidden>
+        <textarea id="cx-text" rows="1" aria-label="문구"></textarea>
+        <button type="button" class="btn primary sm" id="cx-done">완료</button>
+      </div>
       <div class="tool-pill" role="toolbar" aria-label="배치 도구">
         <button type="button" class="tool add-toggle" id="btn-add-menu" aria-haspopup="true" aria-expanded="false" aria-controls="add-group" title="추가"><svg aria-hidden="true"><use href="#i-plus"/></svg><span>추가</span></button>
         <div class="add-group" id="add-group">

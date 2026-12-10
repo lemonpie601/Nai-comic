@@ -978,7 +978,7 @@ function drawOverlay(ctx, ov, edit, selected, marksOnly) {
       if (ov.speaker) { ctx.font = fontStr(400, 20); ctx.fillStyle = '#c33'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillText(ov.speaker, ov.x - L.a + 8, ov.y - L.b - 6); }
       if (selected) {
         ctx.setLineDash([8, 6]); ctx.lineDashOffset = antsOff; ctx.strokeStyle = '#2a6fdb'; ctx.lineWidth = 3; ctx.strokeRect(ov.x - L.a - 6, ov.y - L.b - 6, L.a * 2 + 12, L.b * 2 + 12); ctx.setLineDash([]);
-        if (ov.style !== 'none' && !ov.noTail) {
+        if (ov.style !== 'none' && !ov.noTail && (isDesk() || tailMode)) {
           const hr = handleR(); ctx.beginPath(); ctx.arc(ov.tx, ov.ty, hr, 0, Math.PI * 2); ctx.fillStyle = tailMode ? '#e2533c' : '#2a6fdb'; ctx.fill(); ctx.lineWidth = Math.max(3, hr / 5); ctx.strokeStyle = '#fff'; ctx.stroke();
           if (tailMode) { ctx.beginPath(); ctx.arc(ov.tx, ov.ty, hr * 1.7, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(226,83,60,.55)'; ctx.lineWidth = Math.max(2, hr / 6); ctx.stroke(); }
         }
@@ -2696,9 +2696,102 @@ function selectOv(pi, id) {
   sel = id ? { pi, id } : null;
   if (sel) startAnts();
   refreshSelBox(pi); drawCanvas(pi);
-  if (sel) { openSheet(false); revealSel(); } else if (!$('#ws').classList.contains('show-tools')) closeSheet();
+  if (isDesk()) { if (sel) openSheet(false); }
+  else if (sel) {
+    closeSheetIfPeek();
+    // 화면에서 너무 작으면 그 부분을 크게 보여 준다
+    const ov = selOv(), cv = document.getElementById('cv-' + pi);
+    if (ov && cv && zoom <= 1.01) { const bb = overlayBBox(ov), k = cv.getBoundingClientRect().width / cv.width; if ((bb[2] - bb[0]) * k < 110) requestAnimationFrame(zoomToSel); else revealSel(); }
+    else revealSel();
+  }
+  else if (!$('#ws').classList.contains('show-tools')) closeSheet();
   $('#insp-title').textContent = selLabel();
+  syncCtxBar();
 }
+/* 폰·태블릿: 선택하면 바텀시트 대신 아래 한 줄 편집 막대를 띄운다 */
+/* 캔버스에서 고친 문구를 콘티에도 반영 (다시 동기화돼도 사라지지 않게) */
+function writeBackText(pg, ov) {
+  if (!ov.key) return;
+  const [pid, kind, idx] = ov.key.split('|'), pp = pg.panels.find(x => x.id === pid); if (!pp) return;
+  if (kind === 'd' && pp.dialogue[Number(idx)]) pp.dialogue[Number(idx)].text = ov.text;
+  else if (kind === 's' && pp.sfx[Number(idx)]) pp.sfx[Number(idx)].text = ov.text;
+  else if (kind === 'c') pp.caption = ov.text;
+}
+function closeSheetIfPeek() { const ws = $('#ws'); if (ws.classList.contains('sheet-open') && !$('#inspector').classList.contains('full')) closeSheet(); }
+function syncCtxBar() {
+  const bar = $('#ctx-bar'); if (!bar) return;
+  const ov = (!isDesk() && sel) ? selOv() : null;
+  bar.hidden = !ov; $('#ws').classList.toggle('has-sel', !!ov);
+  if (!ov) { cxClosePop(); cxCloseCompose(); return; }
+  bar.dataset.type = ov.type;
+  $('#cx-size-v').textContent = ov.size;
+  const tail = $('[data-cx=tail]', bar); tail.hidden = ov.type !== 'bubble' || ov.style === 'none' || ov.style === 'thought';
+  tail.setAttribute('aria-pressed', String(!!tailMode)); tail.classList.toggle('on', !!tailMode);
+  $('[data-cx=style]', bar).hidden = ov.type === 'sfx';
+}
+function cxClosePop() { const p = $('#cx-pop'); if (p) p.hidden = true; const b = $('#ctx-bar [data-cx=style]'); if (b) b.setAttribute('aria-expanded', 'false'); }
+function cxCloseCompose() { const c = $('#cx-compose'); if (!c || c.hidden) return; c.hidden = true; document.body.classList.remove('cx-typing'); const ta = $('#cx-text'); if (document.activeElement === ta) ta.blur(); }
+function cxApplyStyle(ov, v) {
+  const pi = sel.pi, pg = project.pages[pi];
+  snap(pi); ov.style = v;
+  if (ov.key) { const [pid, kind, idx] = ov.key.split('|'); const pp = pg.panels.find(x => x.id === pid);
+    if (pp && kind === 'd' && pp.dialogue[Number(idx)]) pp.dialogue[Number(idx)].style = v === 'normal' ? undefined : v;
+    if (pp && kind === 'c') pp.caption_style = v; }
+  saveProject(); drawCanvas(pi); refreshSelBox(pi); syncCtxBar();
+}
+(function bindCtxBar() {
+  const bar = $('#ctx-bar'); if (!bar) return;
+  const pop = $('#cx-pop'), comp = $('#cx-compose'), ta = $('#cx-text');
+  bar.addEventListener('click', e => {
+    const b = e.target.closest('[data-cx]'); if (!b) return;
+    const ov = selOv(); if (!ov) return;
+    const pi = sel.pi, a = b.dataset.cx;
+    if (a !== 'style') cxClosePop();
+    if (a === 'text') {
+      ta.value = ov.text; comp.hidden = false; document.body.classList.add('cx-typing');
+      comp._snapped = false; autoGrow(); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+      setTimeout(placeAboveKb, 350);
+    } else if (a === 'style') {
+      if (!pop.hidden) { cxClosePop(); return; }
+      const map = ov.type === 'caption' ? CAPTION_STYLES : BUBBLE_STYLES, cur = ov.style || (ov.type === 'caption' ? 'box' : 'normal');
+      pop.innerHTML = Object.entries(map).map(([k, v]) => `<button type="button" class="cx-chip ${k === cur ? 'on' : ''}" data-st="${k}">${esc(v)}</button>`).join('');
+      pop.hidden = false; b.setAttribute('aria-expanded', 'true');
+    } else if (a === 'smaller' || a === 'bigger') {
+      const range = { bubble: [18, 64], sfx: [30, 260], caption: [16, 54] }[ov.type], st = ov.type === 'sfx' ? 8 : 2;
+      snap(pi); ov.size = clamp(ov.size + (a === 'bigger' ? st : -st), range[0], range[1]);
+      saveProject(); drawCanvas(pi); $('#cx-size-v').textContent = ov.size;
+    } else if (a === 'tail') { tailMode = !tailMode; refreshSelBox(pi); drawCanvas(pi); syncCtxBar(); showToast(tailMode ? '캔버스를 끌면 꼬리 끝이 움직여요.' : '꼬리 조절을 껐어요.'); }
+    else if (a === 'more') openSheet(false, true);
+    else if (a === 'del') deleteSel();
+  });
+  pop.addEventListener('click', e => { const c = e.target.closest('[data-st]'); const ov = selOv(); if (!c || !ov) return; cxApplyStyle(ov, c.dataset.st); $$('.cx-chip', pop).forEach(x => x.classList.toggle('on', x === c)); });
+  const autoGrow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 120) + 'px'; };
+  ta.addEventListener('input', () => {
+    const ov = selOv(); if (!ov) return;
+    if (!comp._snapped) { snap(sel.pi); comp._snapped = true; }
+    ov.text = ta.value; writeBackText(project.pages[sel.pi], ov); autoGrow();
+    ensureFonts(ov.text).then(() => drawCanvas(sel.pi)); drawCanvas(sel.pi); saveProject();
+  });
+  ta.addEventListener('keydown', e => { if (e.key === 'Escape') cxCloseCompose(); });
+  $('#cx-done').addEventListener('click', () => { cxCloseCompose(); if (sel) refreshSelBox(sel.pi); });
+  // 키보드 위에 붙이고, 고치는 말풍선이 보이게 끌어올린다
+  const vv = window.visualViewport;
+  function placeAboveKb() {
+    if (comp.hidden) return;
+    const kb = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+    comp.style.bottom = (kb + 8) + 'px';
+    const ov = selOv(), cv = document.getElementById('cv-' + curPage); if (!ov || !cv) return;
+    const r = cv.getBoundingClientRect(), k = r.width / cv.width, bb = overlayBBox(ov);
+    const top = r.top + bb[1] * k, bottom = r.top + bb[3] * k, limit = (vv ? vv.height + vv.offsetTop : window.innerHeight) - comp.offsetHeight - kb * 0 - 20;
+    const st = $('#stage');
+    if (bottom > limit || top < 60) {
+      const d = bottom > limit ? bottom - limit : top - 80;
+      if (st.classList.contains('wt')) st.scrollBy({ top: d }); else window.scrollBy({ top: d });
+    }
+  }
+  if (vv) { vv.addEventListener('resize', placeAboveKb); vv.addEventListener('scroll', placeAboveKb); }
+  window.addEventListener('resize', syncCtxBar);
+})();
 /* 폰: 바텀시트가 선택한 말풍선을 가리면 위로 올려 보이게 한다 */
 function revealSel() {
   if (isDesk()) return;
@@ -2706,7 +2799,7 @@ function revealSel() {
     const ov = selOv(), cv = document.getElementById('cv-' + curPage); if (!ov || !cv) return;
     const r = cv.getBoundingClientRect(), k = r.width / cv.width, bb = overlayBBox(ov);
     const top = r.top + bb[1] * k, bottom = r.top + bb[3] * k;
-    const sheetTop = window.innerHeight - $('#inspector').offsetHeight;
+    const bar = $('#ctx-bar'), sheetTop = bar && !bar.hidden ? bar.getBoundingClientRect().top : window.innerHeight - $('#inspector').offsetHeight;
     const st = $('#stage');
     if (bottom > sheetTop - 12) {
       const d = bottom - (sheetTop - 24);
@@ -2835,7 +2928,7 @@ function refreshSelBox(pi) {
   const box = document.getElementById('selbox-' + pi); if (!box) return;
   const ov = (sel && sel.pi === pi) ? selOv() : null;
   $('#insp-title').textContent = $('#ws').classList.contains('show-tools') ? '페이지 도구' : selLabel();
-  if (!ov) { tailMode = false; box.innerHTML = '<span class="none">캔버스에서 말풍선, 효과음, 캡션을 누르면 여기서 고칠 수 있어요.</span>'; return; }
+  if (!ov) { tailMode = false; box.innerHTML = '<span class="none">캔버스에서 말풍선, 효과음, 캡션을 누르면 여기서 고칠 수 있어요.</span>'; if (typeof syncCtxBar === 'function') syncCtxBar(); return; }
   if (ov.type !== 'bubble') tailMode = false;
   const range = { bubble: [18, 64], sfx: [30, 260], caption: [16, 54] }[ov.type];
   const arrow = d => `<svg viewBox="0 0 24 24" aria-hidden="true" style="transform:rotate(${{ u: -90, d: 90, l: 180, r: 0 }[d]}deg)"><use href="#i-chev"/></svg>`;
@@ -2882,6 +2975,7 @@ function refreshSelBox(pi) {
     <button type="button" class="small danger desk-del" data-selp="del">삭제</button>
     </div>`;
   box.innerHTML = html;
+  if (typeof syncCtxBar === 'function') syncCtxBar();
 }
 function addOverlay(kind) {
   const pi = curPage, pg = project.pages[pi]; if (!pg) return;
@@ -2957,7 +3051,7 @@ function bindCompose() {
     }
     const ov = selOv(); if (!ov) return;
     if (!sec._snapped) { snap(pi); sec._snapped = true; }
-    if (e.target.id === 'selta-' + pi) { ov.text = e.target.value; ensureFonts(ov.text).then(() => drawCanvas(pi)); }
+    if (e.target.id === 'selta-' + pi) { ov.text = e.target.value; writeBackText(pg, ov); ensureFonts(ov.text).then(() => drawCanvas(pi)); }
     else if (e.target.dataset.selp === 'size') ov.size = Number(e.target.value);
     else if (e.target.dataset.selp === 'rot') ov.rot = Number(e.target.value);
     else if (e.target.dataset.selp === 'strokeW') ov.strokeW = Number(e.target.value);
