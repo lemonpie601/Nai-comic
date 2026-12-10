@@ -1330,18 +1330,26 @@ function estimateBeats(script) {
   }
   return { beats, scenes, dlg };
 }
-function pagesFor(beats) { return { lo: Math.max(1, Math.ceil(beats / 6)), hi: Math.max(1, Math.ceil(beats / 4.5)) }; }
+function pagesFor(beats) { return { lo: Math.max(1, Math.ceil(beats / 6)), hi: Math.max(1, Math.ceil(beats / 4.5)), rec: clamp(Math.ceil(beats / 5), 1, 20) }; }
+function recFor(beats, wt) { return wt ? clamp(beats, 1, 60) : pagesFor(beats).rec; }
 function updateBeatHint() {
   const el = $('#beat-hint'); if (!el) return;
-  const e = estimateBeats(project.script);
+  const e = estimateBeats(project.script), wt0 = project.format === 'webtoon';
+  document.querySelectorAll('.rec-btn').forEach(bn => {
+    const isWt = bn.dataset.rec === 'panels', cur = Number(isWt ? project.panelCount : project.pageCount) || 0, r = recFor(e.beats, isWt);
+    bn.hidden = !e.beats || isWt !== wt0;
+    bn.textContent = `추천 ${r}${isWt ? '컷' : '페이지'}`;
+    bn.classList.toggle('on', cur === r);
+    bn.setAttribute('aria-label', `추천 ${isWt ? '컷' : '페이지'} 수 ${r}로 설정`);
+  });
   if (!e.beats) { el.hidden = true; return; }
   el.hidden = false; el.classList.remove('warn');
   if (project.format === 'webtoon') {
-    el.textContent = `대본 기준 약 ${e.beats}컷${e.scenes ? ` · 장면 ${e.scenes}개` : ''} · 대사 ${e.dlg}줄. 목표 컷 수는 ${e.beats}개 이상을 권장해요.`;
+    el.textContent = `대본 기준 약 ${e.beats}컷${e.scenes ? ` · 장면 ${e.scenes}개` : ''} · 대사 ${e.dlg}줄.`;
     if ((Number(project.panelCount) || 12) < e.beats * 0.85) el.classList.add('warn');
   } else {
     const r = pagesFor(e.beats);
-    el.textContent = `대본 기준 약 ${e.beats}컷${e.scenes ? ` · 장면 ${e.scenes}개` : ''} · 대사 ${e.dlg}줄 → ${r.lo === r.hi ? r.lo : `${r.lo}~${r.hi}`}페이지를 권장해요.`;
+    el.textContent = `대본 기준 약 ${e.beats}컷${e.scenes ? ` · 장면 ${e.scenes}개` : ''} · 대사 ${e.dlg}줄 → 페이지당 4~6컷이면 ${r.lo === r.hi ? r.lo : `${r.lo}~${r.hi}`}페이지예요.`;
     if ((Number(project.pageCount) || 2) < r.lo) el.classList.add('warn');
   }
 }
@@ -1356,6 +1364,12 @@ function bindInput() {
   const fmt = $('#in-format'); fmt.value = project.format;
   fmt.addEventListener('change', () => { project.format = fmt.value; saveProject(); applyFormatUI(); updateBeatHint(); });
   updateBeatHint();
+  document.querySelectorAll('.rec-btn').forEach(bn => bn.addEventListener('click', e => {
+    e.preventDefault();
+    const isWt = bn.dataset.rec === 'panels', r = recFor(estimateBeats(project.script).beats, isWt);
+    if (isWt) { project.panelCount = r; $('#in-panels').value = r; } else { project.pageCount = r; $('#in-pages').value = r; }
+    saveProject(); updateBeatHint();
+  }));
   const ww = $('#in-wwidth'); ww.value = project.webtoonW;
   ww.addEventListener('change', async () => {
     const v = clamp(Math.round(Number(ww.value) || 800), 690, 1080); ww.value = v; project.webtoonW = v; saveProject();
@@ -1863,8 +1877,8 @@ async function splitScript() {
   {
     const e = estimateBeats(project.script), wt = project.format === 'webtoon';
     const cur = wt ? (Number(project.panelCount) || 12) : (Number(project.pageCount) || 2);
-    const need = wt ? e.beats : pagesFor(e.beats).lo;
-    if (e.beats && cur < (wt ? Math.floor(e.beats * 0.85) : need)) {
+    const need = recFor(e.beats, wt);
+    if (e.beats && cur < (wt ? Math.floor(e.beats * 0.85) : pagesFor(e.beats).lo)) {
       const ok = await uiConfirm({ title: '분량이 모자라요', message: `대본이 약 ${e.beats}컷 분량인데 목표가 ${cur}${wt ? '컷' : '페이지'}이에요. 이대로면 뒤쪽 장면이 한 컷에 몰려 들어가요.\n\n${need}${wt ? '컷' : '페이지'}으로 늘려서 나눌까요?`, okText: `${need}${wt ? '컷' : '페이지'}으로 늘리기`, cancelText: '그대로 나누기' });
       if (ok) { if (wt) { project.panelCount = need; $('#in-panels').value = need; } else { project.pageCount = need; $('#in-pages').value = need; } saveProject(); updateBeatHint(); }
     }

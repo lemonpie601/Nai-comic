@@ -837,3 +837,11 @@ body.sheet-pad .stage.zoomed{height:calc(100dvh - var(--top-h) - var(--safe-t) -
 
 .beat-hint{margin:-2px 2px 4px;font-size:13px;color:var(--muted)}
 .beat-hint.warn{color:var(--danger,#c2410c);font-weight:600}
+
+.num-rec{display:flex;gap:8px;align-items:stretch}
+.num-rec input{flex:1 1 auto;min-width:0}
+.rec-btn{flex:0 0 auto;white-space:nowrap;align-self:center}
+.rec-btn.on{opacity:.55;pointer-events:none}
+.grid2 > label:has(.num-rec){grid-column:1/-1}
+.num-rec input{max-width:11em}
+.rec-btn{margin-left:2px}
