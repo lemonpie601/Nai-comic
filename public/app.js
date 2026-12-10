@@ -1863,6 +1863,7 @@ function fitWidth() {
 }
 function applyZoom() {
   const cv = document.getElementById('cv-' + curPage); if (!cv) return;
+  $('#stage').classList.toggle('zoomed', zoom > 1 && !isDesk());
   cv.style.width = Math.round(fitWidth() * zoom) + 'px';
   uiK = cv.width / Math.max(1, Math.round(fitWidth() * zoom));
   $('#zoom-val').textContent = zoom === 1 ? '맞춤' : Math.round(zoom * 100) + '%';
@@ -1874,6 +1875,23 @@ function setZoom(z, anchor) {
   const fx = (st.scrollLeft + ax) / Math.max(1, st.scrollWidth), fy = (st.scrollTop + ay) / Math.max(1, st.scrollHeight);
   zoom = z; applyZoom();
   st.scrollLeft = fx * st.scrollWidth - ax; st.scrollTop = fy * st.scrollHeight - ay;
+}
+/* 화면 좌표 한 점을 기준으로 확대 (두 번 톡, 선택 확대) */
+function zoomAt(clientX, clientY, z) {
+  const st = $('#stage'), cv = document.getElementById('cv-' + curPage); if (!cv) return;
+  const r = cv.getBoundingClientRect(), fx = (clientX - r.left) / r.width, fy = (clientY - r.top) / r.height;
+  zoom = clamp(Math.round(z * 100) / 100, 0.5, 4); applyZoom();
+  if (zoom > 1 && !isDesk()) { const sr = st.getBoundingClientRect(); if (sr.top < 60 || sr.bottom > window.innerHeight) st.scrollIntoView({ block: 'center' }); }
+  requestAnimationFrame(() => {
+    const r2 = cv.getBoundingClientRect(), sr = st.getBoundingClientRect();
+    st.scrollLeft += (r2.left + fx * r2.width) - (sr.left + sr.width / 2);
+    st.scrollTop += (r2.top + fy * r2.height) - (sr.top + sr.height / 2);
+  });
+}
+function zoomToSel() {
+  const ov = selOv(), cv = document.getElementById('cv-' + curPage); if (!ov || !cv) return;
+  const bb = overlayBBox(ov), r = cv.getBoundingClientRect(), k = r.width / cv.width;
+  zoomAt(r.left + (bb[0] + bb[2]) / 2 * k, r.top + (bb[1] + bb[3]) / 2 * k, Math.max(zoom, 2.5));
 }
 const ZSTEPS = [0.5, 0.75, 1, 1.5, 2, 3, 4];
 const zoomStep = dir => { const i = ZSTEPS.findIndex(v => v >= zoom - 1e-6); setZoom(dir > 0 ? ZSTEPS[Math.min(ZSTEPS.length - 1, ZSTEPS[i] > zoom + 1e-6 ? i : i + 1)] : ZSTEPS[Math.max(0, i - 1)]); };
@@ -1960,6 +1978,7 @@ function drawCanvas(pi) {
 function drawAll() { project.pages.forEach((_, i) => drawCanvas(i)); }
 function selOv() { if (!sel || !project.pages[sel.pi]) return null; return (project.pages[sel.pi].overlays || []).find(o => o.id === sel.id) || null; }
 
+let lastTouch = 0;
 function attachCanvas(pi) {
   const cv = document.getElementById('cv-' + pi);
   let drag = null, press = null;
@@ -2012,7 +2031,21 @@ function attachCanvas(pi) {
     drag = null;
   };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
-  cv.addEventListener('dblclick', e => { const p = toPage(e); if (hitTest(pi, p.x, p.y, 3 * p.s)) focusText(); });
+  cv.addEventListener('dblclick', e => { const p = toPage(e); if (hitTest(pi, p.x, p.y, 3 * p.s)) focusText(); else if (performance.now() - lastTouch > 800) zoomAt(e.clientX, e.clientY, zoom > 1 ? 1 : 2.5); });
+  // 손가락으로 빈 곳을 두 번 톡 하면 그 자리를 확대, 확대돼 있으면 맞춤으로
+  let tap0 = null, lastTap = null;
+  cv.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') lastTouch = performance.now(); if (e.pointerType !== 'mouse') tap0 = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() }; });
+  cv.addEventListener('pointercancel', () => { tap0 = null; });
+  cv.addEventListener('pointerup', e => {
+    if (!tap0 || tap0.id !== e.pointerId) return;
+    const quick = performance.now() - tap0.t < 280 && Math.hypot(e.clientX - tap0.x, e.clientY - tap0.y) < 12; tap0 = null;
+    if (!quick) { lastTap = null; return; }
+    const p = toPage(e);
+    if (hitTest(pi, p.x, p.y, 16 * p.s)) { lastTap = null; return; }
+    const now = performance.now();
+    if (lastTap && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) { lastTap = null; zoomAt(e.clientX, e.clientY, zoom > 1 ? 1 : 2.5); }
+    else lastTap = { t: now, x: e.clientX, y: e.clientY };
+  });
 }
 function refreshSelBox(pi) {
   const box = document.getElementById('selbox-' + pi); if (!box) return;
@@ -2039,6 +2072,7 @@ function refreshSelBox(pi) {
         </div>
         <button type="button" class="q-btn" data-q="text">문구</button>
         ${ov.type === 'bubble' ? `<button type="button" class="q-btn" data-q="tail" aria-pressed="${tailMode}">꼬리</button>` : '<button type="button" class="q-btn" data-q="more">세부</button>'}
+        <button type="button" class="q-btn" data-q="zoom">${zoom > 1 ? '맞춤 보기' : '확대'}</button>
         <button type="button" class="q-btn danger" data-selp="del">삭제</button>
       </div>
       <p class="q-hint">${tailMode ? '캔버스 빈 곳을 끌면 꼬리 끝이 움직여요.' : '빈 곳을 끌어도 따라 움직여요. 빈 곳을 톡 누르면 선택 해제.'}</p>
@@ -2123,6 +2157,7 @@ function bindCompose() {
       const q = t.dataset.q;
       if (q === 'text') { openSheet(false, true); setTimeout(() => { const ta = document.getElementById('selta-' + pi); if (ta) { ta.focus(); ta.select(); } }, 80); }
       else if (q === 'more') openSheet(false, true);
+      else if (q === 'zoom') { if (zoom > 1) setZoom(1); else zoomToSel(); t.textContent = zoom > 1 ? '맞춤 보기' : '확대'; }
       else if (q === 'tail') { tailMode = !tailMode; refreshSelBox(pi); drawCanvas(pi); }
       else if (q === 'smaller' || q === 'bigger') {
         const range = { bubble: [18, 64], sfx: [30, 260], caption: [16, 54] }[ov.type], st = ov.type === 'sfx' ? 8 : 2;
@@ -2839,4 +2874,101 @@ function setBarHidden(v) { barHidden = v; const top = $('.top'); if (top) top.cl
   const scan = root => (root.querySelectorAll ? Array.from(root.querySelectorAll('input[list]')) : []).concat(root.matches && root.matches('input[list]') ? [root] : []).forEach(enhance);
   scan(document);
   new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) scan(n); }))).observe(document.body, { childList: true, subtree: true });
+})();
+
+/* ===== 이미지 크게 보기 (두 손가락 확대, 두 번 톡, 끌어서 이동, 아래로 밀어 닫기) ===== */
+(function imageViewer() {
+  let v = null;
+  function open(src, caption, opener) {
+    close(true);
+    const back = document.createElement('div'); back.className = 'viewer'; back.setAttribute('role', 'dialog'); back.setAttribute('aria-modal', 'true'); back.setAttribute('aria-label', '이미지 크게 보기');
+    back.innerHTML = `<div class="vw-stage"><img alt="" draggable="false"></div>
+      <div class="vw-bar"><span class="vw-cap"></span><span class="vw-zoom" aria-live="polite">100%</span>
+      <button type="button" class="icon-btn" data-vw="out" aria-label="축소"><svg aria-hidden="true"><use href="#i-minus"/></svg></button>
+      <button type="button" class="icon-btn" data-vw="in" aria-label="확대"><svg aria-hidden="true"><use href="#i-plus"/></svg></button>
+      <button type="button" class="icon-btn" data-vw="close" aria-label="닫기"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>`;
+    const img = back.querySelector('img'); img.src = src; back.querySelector('.vw-cap').textContent = caption || '';
+    document.body.append(back); document.body.classList.add('modal-open');
+    const st = { s: 1, x: 0, y: 0 }, pts = new Map(); let g = null, lastTap = 0;
+    const apply = anim => { img.style.transition = anim ? 'transform 200ms cubic-bezier(.2,.8,.2,1)' : 'none'; img.style.transform = `translate(${st.x}px,${st.y}px) scale(${st.s})`; back.querySelector('.vw-zoom').textContent = Math.round(st.s * 100) + '%'; };
+    const clampPan = () => {
+      const r = back.querySelector('.vw-stage').getBoundingClientRect(), w = img.offsetWidth * st.s, h = img.offsetHeight * st.s;
+      const mx = Math.max(0, (w - r.width) / 2), my = Math.max(0, (h - r.height) / 2);
+      st.x = clamp(st.x, -mx, mx); st.y = clamp(st.y, -my, my);
+    };
+    const zoomTo = (s, cx, cy, anim) => {
+      const r = back.querySelector('.vw-stage').getBoundingClientRect();
+      const ox = (cx ?? r.left + r.width / 2) - (r.left + r.width / 2), oy = (cy ?? r.top + r.height / 2) - (r.top + r.height / 2);
+      const ns = clamp(s, 1, 6), k = ns / st.s;
+      st.x = ox - (ox - st.x) * k; st.y = oy - (oy - st.y) * k; st.s = ns; clampPan(); apply(anim);
+    };
+    const stage = back.querySelector('.vw-stage');
+    stage.addEventListener('pointerdown', e => {
+      try { stage.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 2) { const [a, b] = [...pts.values()]; g = { d: Math.hypot(a.x - b.x, a.y - b.y), s: st.s, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2 }; }
+      else if (pts.size === 1) g = { px: e.clientX, py: e.clientY, x: st.x, y: st.y, t: performance.now(), sx: e.clientX, sy: e.clientY };
+    });
+    stage.addEventListener('pointermove', e => {
+      if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 2 && g && g.d) { const [a, b] = [...pts.values()]; zoomTo(g.s * Math.hypot(a.x - b.x, a.y - b.y) / g.d, (a.x + b.x) / 2, (a.y + b.y) / 2); }
+      else if (pts.size === 1 && g && g.px !== undefined) {
+        if (st.s > 1) { st.x = g.x + e.clientX - g.px; st.y = g.y + e.clientY - g.py; clampPan(); apply(); }
+        else { const dy = Math.max(0, e.clientY - g.py); img.style.transform = `translateY(${dy}px) scale(${1 - Math.min(dy, 300) / 1500})`; back.style.setProperty('--vw-a', String(1 - Math.min(dy, 300) / 400)); }
+      }
+    });
+    const up = e => {
+      if (!pts.has(e.pointerId)) return; pts.delete(e.pointerId);
+      if (g && g.px !== undefined && pts.size === 0) {
+        const dy = e.clientY - g.sy, moved = Math.hypot(e.clientX - g.sx, dy);
+        if (st.s <= 1 && dy > 110) { close(); return; }
+        if (st.s <= 1) { apply(true); back.style.removeProperty('--vw-a'); }
+        if (moved < 10 && performance.now() - g.t < 280) {
+          const now = performance.now();
+          if (now - lastTap < 320) { zoomTo(st.s > 1 ? 1 : 2.5, e.clientX, e.clientY, true); if (st.s === 1) { st.x = st.y = 0; apply(true); } lastTap = 0; }
+          else lastTap = now;
+        }
+      }
+      if (pts.size === 1) { const p = [...pts.values()][0]; g = { px: p.x, py: p.y, x: st.x, y: st.y, t: performance.now(), sx: p.x, sy: p.y }; }
+      else if (!pts.size) g = null;
+    };
+    stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+    stage.addEventListener('wheel', e => { e.preventDefault(); zoomTo(st.s * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX, e.clientY); }, { passive: false });
+    stage.addEventListener('dblclick', e => { if (e.pointerType === 'touch') return; zoomTo(st.s > 1 ? 1 : 2.5, e.clientX, e.clientY, true); });
+    back.addEventListener('click', e => {
+      const b = e.target.closest('[data-vw]'); if (!b) return;
+      if (b.dataset.vw === 'close') close(); else zoomTo(st.s * (b.dataset.vw === 'in' ? 1.5 : 1 / 1.5), null, null, true);
+    });
+    const onKey = e => {
+      if (e.key === 'Escape') { e.preventDefault(); close(); }
+      else if (e.key === '+' || e.key === '=') zoomTo(st.s * 1.5, null, null, true);
+      else if (e.key === '-') zoomTo(st.s / 1.5, null, null, true);
+      else if (e.key === '0') { st.s = 1; st.x = st.y = 0; apply(true); }
+    };
+    document.addEventListener('keydown', onKey, true);
+    v = { back, onKey, opener };
+    apply(); back.querySelector('[data-vw=close]').focus();
+  }
+  function close(silent) {
+    if (!v) return;
+    const { back, onKey, opener } = v; v = null;
+    document.removeEventListener('keydown', onKey, true);
+    document.body.classList.remove('modal-open');
+    if (silent || reducedMotion()) back.remove(); else { back.classList.add('closing'); setTimeout(() => back.remove(), 180); }
+    try { opener && opener.focus(); } catch (e) { /* ignore */ }
+  }
+  window.openImageViewer = open;
+  // 컷 편집 썸네일, 생성 목록 썸네일, 내보내기 미리보기를 누르면 크게
+  document.addEventListener('click', e => {
+    const img = e.target.closest('.ph-img img, .q-th img');
+    if (img) { e.preventDefault(); e.stopPropagation(); const pc = img.closest('.panel-card'), li = img.closest('li'); open(img.src, pc ? ($('.pc-num', pc).textContent + ' ' + $('.pc-shot', pc).textContent) : li ? $('.q-name', li).textContent : '', img); return; }
+    const ex = e.target.closest('.ex-img canvas');
+    if (ex) {
+      const i = Number((ex.closest('.ex-img').id || '').replace('exp-', ''));
+      const pg = project.pages[i]; if (!pg) return;
+      const geo = pageGeom(pg), c = document.createElement('canvas'); c.width = geo.W; c.height = geo.H;
+      drawPage(c.getContext('2d'), i, false);
+      c.toBlob(b => { if (b) open(URL.createObjectURL(b), isWT(pg) ? '웹툰 스트립' : `${i + 1}페이지`, ex); }, 'image/jpeg', 0.9);
+    }
+  }, true);
 })();
