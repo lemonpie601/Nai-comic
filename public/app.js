@@ -1826,6 +1826,48 @@ function reasoningFor(p) {
   if (p === 'openrouter') return r === 'minimal' ? 'low' : r === 'max' ? 'high' : r;
   return r === 'max' ? 'high' : r;                                            // OpenAI 호환: minimal/low/medium/high
 }
+/* ===== 컷 하나만 AI로 프롬프트 다시 짜기 ===== */
+function buildRepromptSystem() {
+  const names = settings.chars.map(c => c.name).filter(Boolean).join(', ') || '(none)';
+  return `You are a comic/webtoon director rewriting the NovelAI prompt for ONE panel.
+Return ONLY this JSON object: {"prompt","negative_extra","char_act","gaze","char_pos","shot","note"}.
+Keep the panel's story beat, kind, characters and dialogue as given; improve the image prompt. If the user gives a request, follow it.
+Use the neighbouring panels only for continuity (same place, lighting, palette, 180-degree line).
+${LLM_COMMON.replace('{NAMES}', names).replace(/^Output STRICT JSON[^\n]*\n/, '').replace(/^- Top-level "cast".*$/m, '')}
+Only output the fields listed above; "char_act", "gaze", "char_pos" cover exactly the panel's characters.`;
+}
+function panelBrief(p) {
+  return { kind: p.kind, shot: p.shot, note: p.note, characters: p.characters, char_pos: p.char_pos, char_act: p.char_act, gaze: p.gaze,
+    dialogue: p.dialogue.map(d => `${d.speaker || '?'}: ${d.text}`), sfx: p.sfx.map(x => x.text), caption: p.caption, prompt: p.prompt };
+}
+async function repromptPanel(pi, qi, req, btn) {
+  const pg = project.pages[pi], p = pg && pg.panels[qi]; if (!p) return;
+  const all = project.pages.flatMap(g => g.panels), gi = all.indexOf(p);
+  const near = [all[gi - 1], all[gi + 1]].filter(Boolean).map(x => ({ shot: x.shot, note: x.note, prompt: x.prompt }));
+  const user = `[Panel ${qi + 1}${isWT(pg) ? '' : ` of page ${pi + 1}`}]\n${JSON.stringify(panelBrief(p))}\n\n[Neighbouring panels]\n${JSON.stringify(near)}\n\n[Character presets]\n${settings.chars.map(c => c.name).join(', ') || '(none)'}\n\n[User request]\n${req || '(none: just make it a better, more cinematic prompt)'}`;
+  const old = { prompt: p.prompt, negative_extra: p.negative_extra, char_act: p.char_act, gaze: p.gaze, char_pos: p.char_pos, shot: p.shot, note: p.note };
+  const label = btn.textContent; btn.disabled = true; btn.textContent = '짜는 중...';
+  try {
+    llmTruncated = false;
+    const out = await callLLM(buildRepromptSystem(), user);
+    const v = extractJsonValues(out).find(x => x && typeof x === 'object' && typeof x.prompt === 'string');
+    if (!v || !v.prompt.trim()) throw new Error('AI 응답에서 프롬프트를 찾지 못했어요.');
+    p.prompt = v.prompt.trim();
+    if (typeof v.negative_extra === 'string') p.negative_extra = v.negative_extra;
+    const pick = o => o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).filter(([k, x]) => p.characters.includes(k) && typeof x === 'string')) : null;
+    const ca = pick(v.char_act), gz = pick(v.gaze), cp = pick(v.char_pos);
+    if (ca) p.char_act = { ...p.char_act, ...ca };
+    if (gz) p.gaze = { ...p.gaze, ...Object.fromEntries(Object.entries(gz).filter(([, x]) => GAZE[x] !== undefined || x.startsWith('at:'))) };
+    if (cp) p.char_pos = { ...p.char_pos, ...cp };
+    if (typeof v.shot === 'string' && v.shot.trim()) p.shot = v.shot.trim();
+    if (typeof v.note === 'string' && v.note.trim()) p.note = v.note.trim();
+    saveProject(); openPanels.add(p.id); renderStory();
+    showToast(`${qi + 1}컷 프롬프트를 다시 짰어요.`, '되돌리기', () => { Object.assign(p, old); saveProject(); renderStory(); });
+  } catch (e) {
+    console.error(e); showToast('프롬프트 다시 짜기 실패: ' + (e.message || e));
+    btn.disabled = false; btn.textContent = label;
+  }
+}
 async function callLLM(system, user) {
   const p = settings.llmProvider, c = settings.llm[p];
   if (!c.key) throw new Error('LLM API 키를 설정에서 입력하세요.');
@@ -2227,6 +2269,10 @@ function panelCardHtml(pg, pi, p, qi) {
         <div class="chips">${charChips}</div>
         ${charRowsHtml(p)}
         <label>장면 프롬프트 (NovelAI)<textarea data-f="prompt" rows="5" spellcheck="false">${esc(p.prompt)}</textarea></label>
+        ${p.kind === 'text' ? '' : `<div class="reprompt">
+          <input type="text" class="rp-req" placeholder="AI에게 요청 (선택) 예: 더 어둡게, 로우앵글로" aria-label="프롬프트 다시 짜기 요청">
+          <button type="button" class="btn sm" data-act="reprompt">AI로 프롬 다시 짜기</button>
+        </div>`}
         <label>추가 네거티브<input type="text" data-f="negative_extra" value="${esc(p.negative_extra)}" spellcheck="false"></label>
         <div class="sub">대사</div>
         ${p.dialogue.map((d, i) => dlgRow(d, i)).join('')}
@@ -2361,6 +2407,7 @@ function bindStory() {
     const act = btn.dataset.act, c = ctxOf(e); if (!c) return;
     const redo = () => { syncOverlays(c.pi); saveProjectNow(); renderStory(); renderCompose(); };
     if (act === 'regen') { regenOne(c.pi, c.qi); }
+    else if (act === 'reprompt') { const inp = btn.closest('.reprompt').querySelector('.rp-req'); repromptPanel(c.pi, c.qi, inp.value.trim(), btn); }
     else if (act === 'add-dlg') { c.p.dialogue.push({ speaker: '', text: '' }); openPanels.add(c.p.id); renderStory(); }
     else if (act === 'del-dlg') { c.p.dialogue.splice(Number(c.row.dataset.i), 1); redo(); }
     else if (act === 'add-sfx') { c.p.sfx.push({ text: '' }); openPanels.add(c.p.id); renderStory(); }

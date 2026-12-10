@@ -1013,3 +1013,9 @@ label > .stepper{display:flex;width:max-content;margin-top:6px}
 .ex-fmt-t{font-size:13px;font-weight:700;color:var(--mut)}
 .ex-fmt button{flex:1 1 0}
 .seg.ex-fmt{grid-template-columns:repeat(3,minmax(0,1fr));display:grid}
+
+/* 컷 하나 프롬프트 다시 짜기 */
+.reprompt{display:flex;gap:8px;align-items:center;margin:-2px 0 12px}
+.reprompt .rp-req{flex:1 1 auto;min-width:0}
+.reprompt .btn{flex:0 0 auto;white-space:nowrap}
+@media (max-width:599px){.reprompt{flex-wrap:wrap}.reprompt .btn{width:100%}}
