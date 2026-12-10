@@ -1389,6 +1389,16 @@ function initSteppers() {
 /* ===== 대본 입력 ===== */
 function bindInput() {
   initSteppers();
+  // 대본 비우기 (내용이 있을 때만 보임)
+  const clr = $('#btn-clear-script'), sc0 = $('#in-script');
+  const syncClr = () => { clr.hidden = !sc0.value.trim(); };
+  sc0.addEventListener('input', syncClr);
+  clr.addEventListener('click', async () => {
+    const prev = sc0.value;
+    sc0.value = ''; sc0.dispatchEvent(new Event('input', { bubbles: true })); sc0.focus();
+    showToast('대본을 비웠어요.', '되돌리기', () => { sc0.value = prev; sc0.dispatchEvent(new Event('input', { bubbles: true })); });
+  });
+  setTimeout(syncClr, 0);
   const map = { 'in-script': 'script', 'in-pages': 'pageCount', 'in-panels': 'panelCount', 'in-range': 'range', 'in-extra': 'extra' };
   Object.entries(map).forEach(([id, k]) => {
     const el = $('#' + id); el.value = project[k] ?? '';

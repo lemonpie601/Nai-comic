@@ -933,3 +933,6 @@ label > .stepper{display:flex;width:max-content;margin-top:6px}
   .m-gen-slot #btn-gen-all svg{width:16px;height:16px}
   .m-gen-slot .queue{max-height:38dvh}
 }
+
+.head-btns{display:inline-flex;gap:8px;align-items:center}
+.head-btns .btn[hidden]{display:none}
