@@ -828,7 +828,7 @@ function bubbleTailPath(ctx, ov, L) {
   const t0 = Math.atan2(dy / b, dx / a);
   const ex = cx + Math.cos(t0) * a, ey = cy + Math.sin(t0) * b;
   if (Math.hypot(ov.tx - cx, ov.ty - cy) <= Math.hypot(ex - cx, ey - cy) + 6) return false;
-  const half = clamp(Math.min(a, b) * 0.28, 10, 30);
+  const half = clamp(Math.min(a, b) * 0.17, 6, 20) * clamp(Number(ov.tailW) || 1, 0.3, 2);   // 꼬리 뿌리 반폭
   const dt = half / ((a + b) / 2);
   const inset = 0.82;                                  // 몸통 안쪽에서 시작해야 이음새가 안 보인다
   const p1 = [cx + Math.cos(t0 - dt) * a * inset, cy + Math.sin(t0 - dt) * b * inset];
@@ -2866,6 +2866,7 @@ function refreshSelBox(pi) {
 
     <label>문구<textarea id="selta-${pi}" rows="2">${esc(ov.text)}</textarea></label>
     ${ov.type === 'bubble' ? `<label>말풍선 모양 <select data-selp="style">${optHtml(BUBBLE_STYLES, ov.style || 'normal')}</select></label>` : ''}
+    ${ov.type === 'bubble' && ov.style !== 'thought' && ov.style !== 'none' ? `<label>꼬리 굵기 <input type="range" data-selp="tailW" min="30" max="200" step="10" value="${Math.round((Number(ov.tailW) || 1) * 100)}"></label>` : ''}
     ${ov.type === 'bubble' ? linkCtlHtml(pi, ov) : ''}
     ${ov.type === 'caption' ? `<label>캡션 모양 <select data-selp="style">${optHtml(CAPTION_STYLES, ov.style || 'box')}</select></label>` : ''}
     <label>폰트 <select data-selp="font">${fontOptionsHtml(ov.font || '', ov.type === 'sfx' ? '기본 (Noto Sans KR 굵게)' : '기본 (Noto Sans KR)')}</select></label>
@@ -2974,6 +2975,7 @@ function bindCompose() {
       }
     }
     else if (e.target.dataset.selp === 'noTail') { ov.noTail = e.target.checked; }
+    else if (e.target.dataset.selp === 'tailW') { ov.tailW = Number(e.target.value) / 100; }
     else if (e.target.dataset.selp === 'style') {
       ov.style = e.target.value;
       // 콘티 쪽 값도 맞춰 둔다 (다시 동기화돼도 유지)
