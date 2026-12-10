@@ -936,3 +936,11 @@ label > .stepper{display:flex;width:max-content;margin-top:6px}
 
 .head-btns{display:inline-flex;gap:8px;align-items:center}
 .head-btns .btn[hidden]{display:none}
+
+/* 연출 효과 세기 */
+.fx-amts{display:grid;gap:6px;margin:2px 0 10px}
+.fx-amts[hidden]{display:none}
+.fx-amt{display:grid;grid-template-columns:minmax(5.5em,auto) 1fr 3.2em;align-items:center;gap:10px;margin:0;font-size:13px;font-weight:650}
+.fx-amt output{text-align:right;font-variant-numeric:tabular-nums;color:var(--mut);font-size:12px}
+.fx-amt{grid-template-columns:8.2em minmax(0,1fr) 3.2em}
+.fx-amt>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

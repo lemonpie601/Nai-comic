@@ -626,12 +626,18 @@ function panelPath(ctx, p, b, wt) {
     if (ctx.roundRect) ctx.roundRect(x0, y0, w, h, r); else ctx.rect(x0, y0, w, h);
   } else ctx.rect(x0, y0, w, h);
 }
+/* 연출 효과 세기: 0~1, 기본 1 */
+const fxAmt = (p, f) => { const v = Number((p.fxAmt || {})[f]); return Number.isFinite(v) ? clamp(v, 0, 1) : 1; };
 function drawPanelFx(ctx, p, b) {
   const fx = p.fx || []; if (!fx.length) return;
   const [x0, y0, x1, y1] = b, w = x1 - x0, h = y1 - y0, cx = x0 + w / 2, cy = y0 + h / 2, R = Math.hypot(w, h) / 2;
   const r = rng(hashStr(p.id + 'fx'));
   for (const f of fx) {
+    if (f === 'memory') continue;
+    const amt = fxAmt(p, f); if (amt <= 0.001) continue;
+    const dens = 0.35 + 0.65 * amt;      // 선 효과는 세기가 낮을수록 개수도 줄인다
     ctx.save();
+    ctx.globalAlpha = f === 'focus' || f === 'speed' || f === 'flash' ? 0.12 + 0.88 * amt : amt;
     if (f === 'fadeBottom' || f === 'fadeTop') {
       const g = f === 'fadeBottom' ? ctx.createLinearGradient(0, y0 + h * 0.45, 0, y1) : ctx.createLinearGradient(0, y1 - h * 0.45, 0, y0);
       g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.75, 'rgba(255,255,255,.9)'); g.addColorStop(1, '#fff');
@@ -646,7 +652,7 @@ function drawPanelFx(ctx, p, b) {
       ctx.fillStyle = 'rgba(8,10,20,.48)'; ctx.fillRect(x0, y0, w, h);
     } else if (f === 'focus') {
       // 집중선: 바깥에서 가운데로 모이는 가는 쐐기들, 가운데는 비운다
-      const inner = Math.min(w, h) * 0.3, n = Math.round(clamp((w + h) / 9, 90, 260));
+      const inner = Math.min(w, h) * (0.3 + (1 - amt) * 0.3), n = Math.round(clamp((w + h) / 9, 90, 260) * dens);
       ctx.fillStyle = 'rgba(0,0,0,.86)';
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2 + r() * 0.02, wd = 0.004 + r() * 0.012, ri = inner * (1 + r() * 0.55);
@@ -657,7 +663,7 @@ function drawPanelFx(ctx, p, b) {
         ctx.closePath(); ctx.fill();
       }
     } else if (f === 'speed') {
-      const n = Math.round(clamp(h / 7, 30, 160));
+      const n = Math.round(clamp(h / 7, 30, 160) * dens);
       for (let i = 0; i < n; i++) {
         const y = y0 + r() * h, len = w * (0.25 + r() * 0.6), xs = x0 + r() * (w - len * 0.3) - len * 0.2, t = 1 + r() * 3.5;
         const g = ctx.createLinearGradient(xs, 0, xs + len, 0);
@@ -669,7 +675,7 @@ function drawPanelFx(ctx, p, b) {
       g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(0.35, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = g; ctx.fillRect(x0, y0, w, h);
       ctx.fillStyle = 'rgba(255,255,255,.75)';
-      const n = 48;
+      const n = Math.round(48 * dens);
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2 + r() * 0.05, wd = 0.01 + r() * 0.03;
         ctx.beginPath(); ctx.moveTo(cx, cy);
@@ -705,7 +711,7 @@ function drawPage(ctx, pi, edit) {
       const dw = iw * s, dh = ih * s;
       const ox = (dw - w) * clamp(p.cropX ?? 0.5, 0, 1), oy = (dh - h) * clamp(p.cropY ?? 0.5, 0, 1);
       const mem = (p.fx || []).includes('memory');
-      if (mem && 'filter' in ctx) ctx.filter = 'grayscale(1) sepia(.55) contrast(.92) brightness(1.06)';
+      if (mem && 'filter' in ctx) { const m = fxAmt(p, 'memory'); ctx.filter = `grayscale(${m}) sepia(${(0.55 * m).toFixed(2)}) contrast(${(1 - 0.08 * m).toFixed(2)}) brightness(${(1 + 0.06 * m).toFixed(2)})`; }
       ctx.drawImage(im.img, b[0] - ox, b[1] - oy, dw, dh);
       ctx.filter = 'none';
     } else {
@@ -1884,6 +1890,7 @@ function normPanel(p, wt) {
     shape: PANEL_SHAPES[p.shape] ? p.shape : 'rect',
     fx: (Array.isArray(p.fx) ? p.fx : typeof p.fx === 'string' && p.fx ? [p.fx] : []).filter(f => PANEL_FX[f]).slice(0, 3),
     bg: TEXT_BG[p.bg] ? p.bg : 'black',
+    fxAmt: p.fxAmt && typeof p.fxAmt === 'object' ? Object.fromEntries(Object.entries(p.fxAmt).filter(([k, v]) => PANEL_FX[k] && Number.isFinite(Number(v))).map(([k, v]) => [k, clamp(Number(v), 0, 1)])) : {},
     caption_style: CAPTION_STYLES[p.caption_style] ? p.caption_style : '',
     char_pos: p.char_pos && typeof p.char_pos === 'object' ? p.char_pos : {},
     char_act: p.char_act && typeof p.char_act === 'object' ? Object.fromEntries(Object.entries(p.char_act).filter(([, v]) => typeof v === 'string')) : {},
@@ -2022,6 +2029,11 @@ function updateExpandBtn() {
   b.hidden = !cards.length;
   b.textContent = cards.length && cards.every(c => c.open) ? '모두 접기' : '모두 펼치기';
 }
+function fxAmtHtml(p) {
+  const fx = p.fx || [];
+  if (!fx.length) return '<div class="fx-amts" hidden></div>';
+  return `<div class="fx-amts">${fx.map(f => { const v = Math.round(fxAmt(p, f) * 100); return `<label class="fx-amt" data-fx="${f}"><span>${esc(PANEL_FX[f])}</span><input type="range" min="0" max="100" step="5" value="${v}" data-f="fxamt" aria-label="${esc(PANEL_FX[f])} 세기"><output>${v}%</output></label>`; }).join('')}</div>`;
+}
 function charRowsHtml(p) {
   const present = p.characters.filter(n => settings.chars.some(c => c.name === n));
   if (!present.length) return '';
@@ -2076,6 +2088,7 @@ function panelCardHtml(pg, pi, p, qi) {
         </div>
         <div class="sub">연출 효과 <span class="hint">(최대 2~3개)</span></div>
         <div class="chips">${Object.entries(PANEL_FX).map(([k, v]) => `<label class="chip"><input type="checkbox" data-f="fx" value="${k}" ${(p.fx || []).includes(k) ? 'checked' : ''}>${esc(v)}</label>`).join('')}</div>
+        ${fxAmtHtml(p)}
         <div class="sub">등장 캐릭터${unknown.length ? ` (프리셋에 없음: ${esc(unknown.join(', '))})` : ''}</div>
         <div class="chips">${charChips}</div>
         ${charRowsHtml(p)}
@@ -2167,6 +2180,11 @@ function bindStory() {
     else if (f === 'dlg-speaker') c.p.dialogue[i].speaker = v;
     else if (f === 'dlg-text') c.p.dialogue[i].text = v;
     else if (f === 'sfx-text') c.p.sfx[i].text = v;
+    else if (f === 'fxamt') {
+      const k = e.target.closest('.fx-amt').dataset.fx; c.p.fxAmt = { ...(c.p.fxAmt || {}), [k]: Number(v) / 100 };
+      e.target.nextElementSibling.textContent = v + '%';
+      saveProject(); drawCanvas(c.pi); return;
+    }
     else if (f === 'cact') { const n = e.target.closest('.char-row').dataset.name; c.p.char_act = { ...(c.p.char_act || {}), [n]: v }; }
     saveProject();
     if (['caption', 'dlg-speaker', 'dlg-text', 'sfx-text'].includes(f)) { ensureFonts(v).then(() => refresh(c.pi)); refresh(c.pi); }
@@ -2186,6 +2204,7 @@ function bindStory() {
       const f = e.target.dataset.f, v = e.target.value;
       if (f === 'fx') {
         const set = new Set(c.p.fx || []); e.target.checked ? set.add(v) : set.delete(v); c.p.fx = [...set];
+        const box_ = e.target.closest('.panel-card') && e.target.closest('.panel-card').querySelector('.fx-amts'); if (box_) box_.outerHTML = fxAmtHtml(c.p);
       } else if (f === 'dlg-style') { const i = Number(e.target.closest('.rowline').dataset.i); c.p.dialogue[i].style = v === 'normal' ? undefined : v; }
       else c.p[f] = v;
       if (f === 'kind' && v === 'text') c.p.characters = [];
@@ -2428,7 +2447,7 @@ function renderCompose() {
   renderPageChips();
   if (!project.pages.length) {
     box.innerHTML = emptyHtml('compose', '콘티를 만들면 여기에 페이지가 놓여요.', 'input', '콘티 입력으로');
-    $('#crop-list').innerHTML = ''; refreshSelBox(curPage); renderQueue(); return;
+    $('#crop-list').innerHTML = ''; renderFxList(null); refreshSelBox(curPage); renderQueue(); return;
   }
   const pg = project.pages[curPage], geo = pageGeom(pg);
   $('#stage').classList.toggle('wt', isWT(pg));
@@ -2437,10 +2456,22 @@ function renderCompose() {
     <label><span>${qi + 1}컷</span>
       <input type="range" min="0" max="1" step="0.01" value="${p.cropX ?? 0.5}" data-crop="x" data-q="${qi}" aria-label="${qi + 1}컷 가로 위치">
       <input type="range" min="0" max="1" step="0.01" value="${p.cropY ?? 0.5}" data-crop="y" data-q="${qi}" aria-label="${qi + 1}컷 세로 위치"></label>`).join('') + '<p class="note">왼쪽은 가로, 오른쪽은 세로 위치예요.</p>';
+  renderFxList(pg);
   $('#btn-page-jpg').textContent = isWT(pg) ? '긴 JPG로 저장' : '이 페이지 JPG';
   attachCanvas(curPage); refreshSelBox(curPage); applyZoom(); drawCanvas(curPage);
   $('#stage').scrollTop = prevScroll.t; $('#stage').scrollLeft = prevScroll.l;
   renderQueue(); updateHistBtns();
+}
+/* 페이지 도구: 이 페이지 컷들의 연출 효과 세기 */
+function renderFxList(pg) {
+  const box = $('#fx-list'), wrap = $('#fx-wrap'); if (!box) return;
+  const rows = [];
+  (pg ? pg.panels : []).forEach((p, qi) => (p.fx || []).forEach(f => {
+    const v = Math.round(fxAmt(p, f) * 100);
+    rows.push(`<label class="fx-amt" data-q="${qi}" data-fx="${f}"><span>${qi + 1}컷 ${esc(PANEL_FX[f])}</span><input type="range" min="0" max="100" step="5" value="${v}" data-f="fxamt" aria-label="${qi + 1}컷 ${esc(PANEL_FX[f])} 세기"><output>${v}%</output></label>`);
+  }));
+  box.innerHTML = rows.join('');
+  wrap.hidden = !rows.length;
 }
 function renderPageChips() {
   const box = $('#page-chips');
@@ -2727,6 +2758,12 @@ function bindCompose() {
   sec.addEventListener('input', e => {
     if (!e.target.closest('#inspector')) return;
     const pi = curPage, pg = project.pages[pi]; if (!pg) return;
+    if (e.target.dataset.f === 'fxamt' && e.target.closest('#fx-list')) {
+      const row = e.target.closest('.fx-amt'), p = pg.panels[Number(row.dataset.q)];
+      p.fxAmt = { ...(p.fxAmt || {}), [row.dataset.fx]: Number(e.target.value) / 100 };
+      e.target.nextElementSibling.textContent = e.target.value + '%';
+      saveProject(); drawCanvas(pi); return;
+    }
     if (e.target.dataset.crop) {
       const p = pg.panels[Number(e.target.dataset.q)];
       p[e.target.dataset.crop === 'x' ? 'cropX' : 'cropY'] = Number(e.target.value);
