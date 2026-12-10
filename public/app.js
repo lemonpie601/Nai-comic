@@ -627,59 +627,75 @@ function panelPath(ctx, p, b, wt) {
   } else ctx.rect(x0, y0, w, h);
 }
 /* 연출 효과 세기: 0~1, 기본 1 */
+/* 효과별 추가 조절: x·y = 중심 위치(0~1), s = 크기·범위(0~1, 0.5가 기본), a = 속도선 각도(-60~60도) */
+const FX_OPTS = {
+  focus: ['x', 'y', 's'], flash: ['x', 'y', 's'], vignette: ['x', 'y', 's'], soft: ['x', 'y', 's'],
+  speed: ['a', 'y', 's'], fadeBottom: ['s'], fadeTop: ['s'],
+};
+const FX_OPT_LABEL = { x: '가로 위치', y: '세로 위치', s: '크기', a: '각도' };
+const fxOpt = (p, f, k) => { const v = Number(((p.fxOpt || {})[f] || {})[k]); return Number.isFinite(v) ? v : (k === 'a' ? 0 : 0.5); };
 const fxAmt = (p, f) => { const v = Number((p.fxAmt || {})[f]); return Number.isFinite(v) ? clamp(v, 0, 1) : 1; };
 function drawPanelFx(ctx, p, b) {
   const fx = p.fx || []; if (!fx.length) return;
   const [x0, y0, x1, y1] = b, w = x1 - x0, h = y1 - y0, cx = x0 + w / 2, cy = y0 + h / 2, R = Math.hypot(w, h) / 2;
   const r = rng(hashStr(p.id + 'fx'));
+  const cornerR = (px, py) => Math.max(Math.hypot(px - x0, py - y0), Math.hypot(px - x1, py - y0), Math.hypot(px - x0, py - y1), Math.hypot(px - x1, py - y1));
   for (const f of fx) {
     if (f === 'memory') continue;
+    // 중심·크기 (기본값이면 예전과 같은 모양)
+    const ox = x0 + w * fxOpt(p, f, 'x'), oy = y0 + h * fxOpt(p, f, 'y'), k = 0.4 + 1.2 * fxOpt(p, f, 's'), RR = cornerR(ox, oy);
     const amt = fxAmt(p, f); if (amt <= 0.001) continue;
     const dens = 0.35 + 0.65 * amt;      // 선 효과는 세기가 낮을수록 개수도 줄인다
     ctx.save();
     ctx.globalAlpha = f === 'focus' || f === 'speed' || f === 'flash' ? 0.12 + 0.88 * amt : amt;
     if (f === 'fadeBottom' || f === 'fadeTop') {
-      const g = f === 'fadeBottom' ? ctx.createLinearGradient(0, y0 + h * 0.45, 0, y1) : ctx.createLinearGradient(0, y1 - h * 0.45, 0, y0);
+      const ext = clamp(0.15 + 0.8 * fxOpt(p, f, 's'), 0.08, 1);   // 흐려지는 범위 (기본 0.55)
+      const g = f === 'fadeBottom' ? ctx.createLinearGradient(0, y1 - h * ext, 0, y1) : ctx.createLinearGradient(0, y0 + h * ext, 0, y0);
       g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.75, 'rgba(255,255,255,.9)'); g.addColorStop(1, '#fff');
       ctx.fillStyle = g; ctx.fillRect(x0, y0, w, h);
     } else if (f === 'vignette') {
-      const g = ctx.createRadialGradient(cx, cy, Math.min(w, h) * 0.28, cx, cy, R);
+      const g = ctx.createRadialGradient(ox, oy, Math.min(w, h) * 0.28 * k, ox, oy, Math.max(RR, Math.min(w, h) * 0.3 * k + 1));
       g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.62)'); ctx.fillStyle = g; ctx.fillRect(x0, y0, w, h);
     } else if (f === 'soft') {
-      const g = ctx.createRadialGradient(cx, cy, Math.min(w, h) * 0.32, cx, cy, R);
+      const g = ctx.createRadialGradient(ox, oy, Math.min(w, h) * 0.32 * k, ox, oy, Math.max(RR, Math.min(w, h) * 0.34 * k + 1));
       g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(255,255,255,.95)'); ctx.fillStyle = g; ctx.fillRect(x0, y0, w, h);
     } else if (f === 'dark') {
       ctx.fillStyle = 'rgba(8,10,20,.48)'; ctx.fillRect(x0, y0, w, h);
     } else if (f === 'focus') {
       // 집중선: 바깥에서 가운데로 모이는 가는 쐐기들, 가운데는 비운다
-      const inner = Math.min(w, h) * (0.3 + (1 - amt) * 0.3), n = Math.round(clamp((w + h) / 9, 90, 260) * dens);
+      const inner = Math.min(w, h) * (0.3 + (1 - amt) * 0.3) * k, n = Math.round(clamp((w + h) / 9, 90, 260) * dens);
       ctx.fillStyle = 'rgba(0,0,0,.86)';
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2 + r() * 0.02, wd = 0.004 + r() * 0.012, ri = inner * (1 + r() * 0.55);
         ctx.beginPath();
-        ctx.moveTo(cx + Math.cos(a) * ri, cy + Math.sin(a) * ri);
-        ctx.lineTo(cx + Math.cos(a - wd) * R * 1.1, cy + Math.sin(a - wd) * R * 1.1);
-        ctx.lineTo(cx + Math.cos(a + wd) * R * 1.1, cy + Math.sin(a + wd) * R * 1.1);
+        ctx.moveTo(ox + Math.cos(a) * ri, oy + Math.sin(a) * ri);
+        ctx.lineTo(ox + Math.cos(a - wd) * RR * 1.1, oy + Math.sin(a - wd) * RR * 1.1);
+        ctx.lineTo(ox + Math.cos(a + wd) * RR * 1.1, oy + Math.sin(a + wd) * RR * 1.1);
         ctx.closePath(); ctx.fill();
       }
     } else if (f === 'speed') {
-      const n = Math.round(clamp(h / 7, 30, 160) * dens);
+      // 각도만큼 돌린 좌표계에서 가로줄을 긋는다. 크기 = 줄이 퍼지는 띠의 두께
+      const ang = clamp(fxOpt(p, f, 'a'), -60, 60) * Math.PI / 180, D = Math.hypot(w, h);
+      const band = D * clamp(0.12 + 0.88 * fxOpt(p, f, 's'), 0.1, 1);
+      ctx.translate(cx, oy); ctx.rotate(ang);
+      const n = Math.round(clamp(band / 7, 20, 200) * dens);
       for (let i = 0; i < n; i++) {
-        const y = y0 + r() * h, len = w * (0.25 + r() * 0.6), xs = x0 + r() * (w - len * 0.3) - len * 0.2, t = 1 + r() * 3.5;
+        const y = -band / 2 + r() * band, len = D * (0.2 + r() * 0.5), xs = -D / 2 + r() * (D - len * 0.4) - len * 0.2, t = 1 + r() * 3.5;
         const g = ctx.createLinearGradient(xs, 0, xs + len, 0);
         g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, `rgba(0,0,0,${0.45 + r() * 0.4})`); g.addColorStop(1, 'rgba(0,0,0,0)');
         ctx.fillStyle = g; ctx.fillRect(xs, y, len, t);
       }
     } else if (f === 'flash') {
-      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 0.9);
+      const g = ctx.createRadialGradient(ox, oy, 0, ox, oy, R * 0.9 * k);
       g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(0.35, 'rgba(255,255,255,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
       ctx.fillStyle = g; ctx.fillRect(x0, y0, w, h);
       ctx.fillStyle = 'rgba(255,255,255,.75)';
       const n = Math.round(48 * dens);
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2 + r() * 0.05, wd = 0.01 + r() * 0.03;
-        ctx.beginPath(); ctx.moveTo(cx, cy);
-        ctx.lineTo(cx + Math.cos(a - wd) * R, cy + Math.sin(a - wd) * R); ctx.lineTo(cx + Math.cos(a + wd) * R, cy + Math.sin(a + wd) * R); ctx.closePath(); ctx.fill();
+        const L = RR * Math.min(1, 0.55 + 0.45 * k);
+        ctx.beginPath(); ctx.moveTo(ox, oy);
+        ctx.lineTo(ox + Math.cos(a - wd) * L, oy + Math.sin(a - wd) * L); ctx.lineTo(ox + Math.cos(a + wd) * L, oy + Math.sin(a + wd) * L); ctx.closePath(); ctx.fill();
       }
     }
     ctx.restore();
@@ -1890,6 +1906,7 @@ function normPanel(p, wt) {
     shape: PANEL_SHAPES[p.shape] ? p.shape : 'rect',
     fx: (Array.isArray(p.fx) ? p.fx : typeof p.fx === 'string' && p.fx ? [p.fx] : []).filter(f => PANEL_FX[f]).slice(0, 3),
     bg: TEXT_BG[p.bg] ? p.bg : 'black',
+    fxOpt: p.fxOpt && typeof p.fxOpt === 'object' ? p.fxOpt : {},
     fxAmt: p.fxAmt && typeof p.fxAmt === 'object' ? Object.fromEntries(Object.entries(p.fxAmt).filter(([k, v]) => PANEL_FX[k] && Number.isFinite(Number(v))).map(([k, v]) => [k, clamp(Number(v), 0, 1)])) : {},
     caption_style: CAPTION_STYLES[p.caption_style] ? p.caption_style : '',
     char_pos: p.char_pos && typeof p.char_pos === 'object' ? p.char_pos : {},
@@ -2029,11 +2046,60 @@ function updateExpandBtn() {
   b.hidden = !cards.length;
   b.textContent = cards.length && cards.every(c => c.open) ? '모두 접기' : '모두 펼치기';
 }
+/* 효과 한 줄: 이름 · 세기 · [조절] 버튼, 펼치면 위치·크기·각도 */
+function fxRowHtml(p, f, qi, label) {
+  const v = Math.round(fxAmt(p, f) * 100), opts = FX_OPTS[f] || [], q = qi === undefined ? '' : ` data-q="${qi}"`;
+  const sub = opts.map(k => {
+    const raw = fxOpt(p, f, k), val = k === 'a' ? Math.round(raw) : Math.round(raw * 100);
+    const [mn, mx, st] = k === 'a' ? [-60, 60, 5] : [0, 100, 5];
+    const out = k === 'a' ? `${val}°` : k === 's' ? `${val * 2}%` : `${val}%`;
+    return `<label class="fx-amt fx-sub"><span>${FX_OPT_LABEL[k]}</span><input type="range" min="${mn}" max="${mx}" step="${st}" value="${val}" data-f="fxopt" data-k="${k}" aria-label="${esc(label)} ${FX_OPT_LABEL[k]}"><output>${out}</output></label>`;
+  }).join('');
+  return `<div class="fx-item" data-fx="${f}"${q}>
+    <label class="fx-amt"><span>${esc(label)}</span><input type="range" min="0" max="100" step="5" value="${v}" data-f="fxamt" aria-label="${esc(label)} 세기"><output>${v}%</output></label>
+    ${opts.length ? `<button type="button" class="fx-more" data-act="fx-more" aria-expanded="false" title="위치·크기 조절" aria-label="${esc(label)} 위치·크기 조절"><svg aria-hidden="true"><use href="#i-settings"/></svg></button>
+    <div class="fx-subs" hidden>${sub}<button type="button" class="btn sm fx-reset" data-act="fx-reset">기본값</button></div>` : ''}
+  </div>`;
+}
 function fxAmtHtml(p) {
   const fx = p.fx || [];
   if (!fx.length) return '<div class="fx-amts" hidden></div>';
-  return `<div class="fx-amts">${fx.map(f => { const v = Math.round(fxAmt(p, f) * 100); return `<label class="fx-amt" data-fx="${f}"><span>${esc(PANEL_FX[f])}</span><input type="range" min="0" max="100" step="5" value="${v}" data-f="fxamt" aria-label="${esc(PANEL_FX[f])} 세기"><output>${v}%</output></label>`; }).join('')}</div>`;
+  return `<div class="fx-amts">${fx.map(f => fxRowHtml(p, f, undefined, PANEL_FX[f])).join('')}</div>`;
 }
+/* 슬라이더 입력을 패널 값에 반영. 처리했으면 true */
+function applyFxInput(p, t) {
+  const item = t.closest('.fx-item'); if (!item) return false;
+  const f = item.dataset.fx, out = t.nextElementSibling;
+  if (t.dataset.f === 'fxamt') { p.fxAmt = { ...(p.fxAmt || {}), [f]: Number(t.value) / 100 }; out.textContent = t.value + '%'; return true; }
+  if (t.dataset.f === 'fxopt') {
+    const k = t.dataset.k, v = Number(t.value);
+    p.fxOpt = { ...(p.fxOpt || {}), [f]: { ...((p.fxOpt || {})[f] || {}), [k]: k === 'a' ? v : v / 100 } };
+    out.textContent = k === 'a' ? `${v}°` : k === 's' ? `${v * 2}%` : `${v}%`;
+    return true;
+  }
+  return false;
+}
+/* [조절] 펼치기, [기본값] */
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act="fx-more"],[data-act="fx-reset"]'); if (!b) return;
+  const item = b.closest('.fx-item'); if (!item) return;
+  e.preventDefault(); e.stopPropagation();
+  if (b.dataset.act === 'fx-more') {
+    const sub = item.querySelector('.fx-subs'), open = sub.hidden; sub.hidden = !open; b.setAttribute('aria-expanded', String(open)); b.classList.toggle('on', open);
+    return;
+  }
+  // 기본값: 이 효과의 위치·크기·각도만 되돌린다
+  const inCompose = !!item.closest('#fx-list');
+  const pi = inCompose ? curPage : Number((item.closest('[data-pi]') || {}).dataset?.pi ?? curPage);
+  let p = null;
+  if (inCompose) p = project.pages[curPage] && project.pages[curPage].panels[Number(item.dataset.q)];
+  else { const card = item.closest('.panel-card'); project.pages.forEach(pg => pg.panels.forEach(x => { if (x.id === card.dataset.id) p = x; })); }
+  if (!p) return;
+  const o = { ...(p.fxOpt || {}) }; delete o[item.dataset.fx]; p.fxOpt = o;
+  item.querySelectorAll('[data-f="fxopt"]').forEach(inp => { const k = inp.dataset.k; inp.value = k === 'a' ? 0 : 50; inp.nextElementSibling.textContent = k === 'a' ? '0°' : k === 's' ? '100%' : '50%'; });
+  saveProject();
+  const idx = project.pages.findIndex(pg => pg.panels.includes(p)); if (idx >= 0) drawCanvas(idx);
+});
 function charRowsHtml(p) {
   const present = p.characters.filter(n => settings.chars.some(c => c.name === n));
   if (!present.length) return '';
@@ -2180,11 +2246,7 @@ function bindStory() {
     else if (f === 'dlg-speaker') c.p.dialogue[i].speaker = v;
     else if (f === 'dlg-text') c.p.dialogue[i].text = v;
     else if (f === 'sfx-text') c.p.sfx[i].text = v;
-    else if (f === 'fxamt') {
-      const k = e.target.closest('.fx-amt').dataset.fx; c.p.fxAmt = { ...(c.p.fxAmt || {}), [k]: Number(v) / 100 };
-      e.target.nextElementSibling.textContent = v + '%';
-      saveProject(); drawCanvas(c.pi); return;
-    }
+    else if (f === 'fxamt' || f === 'fxopt') { if (applyFxInput(c.p, e.target)) { saveProject(); drawCanvas(c.pi); } return; }
     else if (f === 'cact') { const n = e.target.closest('.char-row').dataset.name; c.p.char_act = { ...(c.p.char_act || {}), [n]: v }; }
     saveProject();
     if (['caption', 'dlg-speaker', 'dlg-text', 'sfx-text'].includes(f)) { ensureFonts(v).then(() => refresh(c.pi)); refresh(c.pi); }
@@ -2467,8 +2529,7 @@ function renderFxList(pg) {
   const box = $('#fx-list'), wrap = $('#fx-wrap'); if (!box) return;
   const rows = [];
   (pg ? pg.panels : []).forEach((p, qi) => (p.fx || []).forEach(f => {
-    const v = Math.round(fxAmt(p, f) * 100);
-    rows.push(`<label class="fx-amt" data-q="${qi}" data-fx="${f}"><span>${qi + 1}컷 ${esc(PANEL_FX[f])}</span><input type="range" min="0" max="100" step="5" value="${v}" data-f="fxamt" aria-label="${qi + 1}컷 ${esc(PANEL_FX[f])} 세기"><output>${v}%</output></label>`);
+    rows.push(fxRowHtml(p, f, qi, `${qi + 1}컷 ${PANEL_FX[f]}`));
   }));
   box.innerHTML = rows.join('');
   wrap.hidden = !rows.length;
@@ -2758,11 +2819,9 @@ function bindCompose() {
   sec.addEventListener('input', e => {
     if (!e.target.closest('#inspector')) return;
     const pi = curPage, pg = project.pages[pi]; if (!pg) return;
-    if (e.target.dataset.f === 'fxamt' && e.target.closest('#fx-list')) {
-      const row = e.target.closest('.fx-amt'), p = pg.panels[Number(row.dataset.q)];
-      p.fxAmt = { ...(p.fxAmt || {}), [row.dataset.fx]: Number(e.target.value) / 100 };
-      e.target.nextElementSibling.textContent = e.target.value + '%';
-      saveProject(); drawCanvas(pi); return;
+    if ((e.target.dataset.f === 'fxamt' || e.target.dataset.f === 'fxopt') && e.target.closest('#fx-list')) {
+      const p = pg.panels[Number(e.target.closest('.fx-item').dataset.q)];
+      if (applyFxInput(p, e.target)) { saveProject(); drawCanvas(pi); } return;
     }
     if (e.target.dataset.crop) {
       const p = pg.panels[Number(e.target.dataset.q)];

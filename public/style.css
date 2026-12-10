@@ -944,3 +944,14 @@ label > .stepper{display:flex;width:max-content;margin-top:6px}
 .fx-amt output{text-align:right;font-variant-numeric:tabular-nums;color:var(--mut);font-size:12px}
 .fx-amt{grid-template-columns:8.2em minmax(0,1fr) 3.2em}
 .fx-amt>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* 효과 조절 펼치기 */
+.fx-item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 8px}
+.fx-item>.fx-amt{grid-column:1}
+.fx-more{width:34px;height:34px;border-radius:10px;border:0;display:grid;place-items:center;background:var(--surface);box-shadow:var(--clay-sm);color:var(--mut);cursor:pointer}
+.fx-more svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round}
+.fx-more.on{background:var(--field);box-shadow:var(--clay-in);color:var(--ink)}
+.fx-subs{grid-column:1/-1;display:grid;gap:4px;padding:8px 10px 10px 14px;margin:0 0 4px;border-radius:14px;background:var(--field);box-shadow:var(--clay-in)}
+.fx-subs[hidden]{display:none}
+.fx-sub{font-size:12px;font-weight:600;color:var(--mut)}
+.fx-reset{justify-self:end;margin-top:2px}
