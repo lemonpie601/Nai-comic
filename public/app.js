@@ -1319,8 +1319,10 @@ function bindCharEvents() {
    장면 묘사 줄, [배경], [인서트] 줄을 한 컷으로 센다. 대사·효과음·캡션·연출 메모는 컷에 붙는다. */
 function estimateBeats(script) {
   const lines = String(script || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-  let beats = 0, scenes = 0, dlg = 0;
+  let beats = 0, scenes = 0, dlg = 0, inCast = false;
   for (const l of lines) {
+    if (/^\[(인물|등장인물|캐릭터)\]/.test(l)) { inCast = true; continue; }
+    if (inCast) { if (/^#/.test(l)) inCast = false; else continue; }
     if (/^#\s*\d|^#{1,3}\s/.test(l)) { scenes++; continue; }
     if (/^---+$/.test(l)) continue;
     if (/^[—–-]{1,2}\s*.+\s*[—–-]{1,2}$/.test(l)) continue;           // — 효과음 —
@@ -1491,7 +1493,11 @@ async function loadLlmModels(quiet) {
 }
 
 /* ===== 콘티 작성 가이드 ===== */
-const GUIDE_EXAMPLE = `#1. 학교 옥상 / 방과 후
+const GUIDE_EXAMPLE = `[인물]
+하늘: 여자, 17살, 어깨까지 오는 검은 단발, 갈색 눈, 여름 교복(흰 블라우스, 남색 리본, 남색 치마), 손목에 하늘색 머리끈
+도윤: 남자, 17살, 살짝 뻗친 밤색 머리, 졸린 눈매, 교복 셔츠 소매를 걷음, 넥타이 느슨하게, 이어폰 한쪽
+
+#1. 학교 옥상 / 방과 후
 
 [배경] 장마가 끝난 하늘. 젖은 옥상 바닥에 하늘이 비친다.
 
@@ -1528,10 +1534,11 @@ const GUIDE_PROMPT = `너는 만화·웹툰 콘티 작가이자 연출가야. �
 - 제목: [제목]
 - 장르와 분위기: [예: 학원 로맨스, 밝고 잔잔함]
 - 시대·배경: [예: 현대 한국의 고등학교]
-- 등장인물: [이름 - 나이, 성격, 말투] (여러 명이면 줄을 나눠서)
+- 등장인물: [이름 - 나이, 성격, 말투, 외형과 옷차림] (여러 명이면 줄을 나눠서)
 - 이번 화 줄거리: [3~5문장]
 
 [형식 규칙 - 꼭 지켜 줘]
+0. 맨 위에 [인물] 줄을 두고, 그 아래에 인물마다 "이름: 성별, 나이대, 머리 모양과 색, 눈 색, 체형, 옷차림, 장신구나 특징" 한 줄씩 쓴다. 이번 화에서 입는 옷 기준으로, 그림으로 그릴 수 있는 것만 쓴다 (성격은 빼고).
 1. 장면마다 "#번호. 장소 / 시간" 한 줄로 시작한다. 장소나 시간이 바뀌면 새 장면이다.
 2. 장면 첫머리에는 공간을 보여 주는 "[배경] 묘사" 줄을 둔다.
 3. 지문은 눈에 보이는 행동과 구도만 짧게 쓴다. 한 줄이 한 컷 분량이다. 클로즈업, 부감, 뒷모습 같은 카메라 표현을 섞는다.
@@ -1653,7 +1660,8 @@ DIRECTING (think like a pro comic/webtoon director, not a transcriber):
 
 FIELDS per panel:
 - "kind": scene | background | insert | effect | text.
-- "characters": names visibly present, only from presets: {NAMES}. Extras are described inside "prompt" ("1boy, young scholar"). background/insert/text usually [].
+- "characters": names visibly present: preset names {NAMES}, or names defined in the script's [인물] block / new named characters (also listed in top-level "cast"). Extras are described inside "prompt" ("1boy, young scholar"). background/insert/text usually [].
+- Top-level "cast": [{"name","prompt"}] for every named character who appears and is NOT a preset ({NAMES}). "prompt" = NovelAI appearance + outfit tags in English, from the [인물] block if present, else inferred from the script (gender tag first: 1boy/1girl/1other, then age look, hair length/style/color, eye color, body, outfit top to bottom, accessories, signature features like horns/tail/wings). No pose, expression, background or lighting. Omit "cast" or use [] if nothing new.
 - "char_pos": {"Name":"left|center|right|far-left|far-right"} for 2+ characters, consistent with gaze and blocking.
 - "char_act": {"Name":"tags for THIS character only: specific expression (not just smiling: e.g. pouting, teary eyes, smirk, wide-eyed), pose with movement, hand position, held prop"} for every listed character. Per-character details go here, not in "prompt", so NovelAI applies them to the right person (e.g. "pouting, holding crayon, lying on stomach").
 - "gaze": {"Name":"at:<Other>|viewer|away|down|up|side|closed|back"} for every listed character. GAZE DIRECTION RULES: the listener looks at the speaker; two people talking look at each other (both at:); gaze must match char_pos (left character looking at right character faces right); keep the 180-degree line across consecutive panels; "viewer" only for direct address, cute eye-catch or a deliberate stare at the reader, never by default; emotion: shame/guilt -> away or down, awe -> up, calm/peace -> closed; OTS foreground character = back. Characters gazing at an object: "down" or "side" plus the object in char_act.
@@ -1677,7 +1685,7 @@ function buildSystemPrompt() {
   return `Convert a Korean comic script into PRINT COMIC PAGES (read left to right, top to bottom), panels and NovelAI image prompts.
 
 JSON schema:
-{"pages":[{"layout":"<template id>","panels":[{"kind":"scene","shot":"MS·아이레벨","note":"...","characters":["A","B"],"char_pos":{"A":"left","B":"right"},"char_act":{"A":"frowning, hand on door","B":"smiling, sitting"},"gaze":{"A":"at:B","B":"at:A"},"prompt":"...","negative_extra":"","dialogue":[{"speaker":"A","text":"……누구지.","style":"normal"}],"sfx":[{"text":"쏴아아"}],"caption":"","caption_style":"box","fx":[],"shape":"rect"}]}]}
+{"cast":[{"name":"C","prompt":"1girl, teenage, short black bob, brown eyes, white school blouse, navy ribbon, navy pleated skirt"}],"pages":[{"layout":"<template id>","panels":[{"kind":"scene","shot":"MS·아이레벨","note":"...","characters":["A","B"],"char_pos":{"A":"left","B":"right"},"char_act":{"A":"frowning, hand on door","B":"smiling, sitting"},"gaze":{"A":"at:B","B":"at:A"},"prompt":"...","negative_extra":"","dialogue":[{"speaker":"A","text":"……누구지.","style":"normal"}],"sfx":[{"text":"쏴아아"}],"caption":"","caption_style":"box","fx":[],"shape":"rect"}]}]}
 
 ${LLM_COMMON.replace('{NAMES}', names)}
 
@@ -1697,7 +1705,7 @@ function buildWebtoonSystemPrompt() {
   return `Convert a Korean comic script into ONE long VERTICAL-SCROLL WEBTOON strip: panels top to bottom plus NovelAI image prompts.
 
 JSON schema:
-{"format":"webtoon","panels":[{"kind":"scene","shot":"MS·아이레벨","note":"...","characters":["A"],"char_pos":{},"char_act":{"A":"narrowed eyes, leaning forward"},"gaze":{"A":"side"},"prompt":"...","negative_extra":"","dialogue":[{"speaker":"A","text":"……누구지.","style":"normal"}],"sfx":[],"caption":"","caption_style":"box","fx":[],"shape":"rect","height":"m","gap_after":"normal","border":true}]}
+{"format":"webtoon","cast":[],"panels":[{"kind":"scene","shot":"MS·아이레벨","note":"...","characters":["A"],"char_pos":{},"char_act":{"A":"narrowed eyes, leaning forward"},"gaze":{"A":"side"},"prompt":"...","negative_extra":"","dialogue":[{"speaker":"A","text":"……누구지.","style":"normal"}],"sfx":[],"caption":"","caption_style":"box","fx":[],"shape":"rect","height":"m","gap_after":"normal","border":true}]}
 
 ${LLM_COMMON.replace('{NAMES}', names)}
 
@@ -1846,10 +1854,11 @@ function parseJsonLoose(text) {
   const vals = extractJsonValues(text).filter(v => v && typeof v === 'object');
   if (!vals.length) { const e = new Error('AI 응답에서 JSON을 찾지 못했어요.'); e.raw = text; throw e; }
   // 여러 덩어리로 왔으면 pages / panels를 이어 붙인다
-  const pages = [], panels = []; let fmt = null;
+  const pages = [], panels = [], cast = []; let fmt = null;
   for (const v of vals) {
     if (Array.isArray(v)) { if (v.length && v[0] && (v[0].panels || v[0].layout)) pages.push(...v); else panels.push(...v); continue; }
     if (v.format) fmt = v.format;
+    if (Array.isArray(v.cast)) cast.push(...v.cast.filter(c => c && typeof c.name === 'string' && typeof c.prompt === 'string'));
     if (Array.isArray(v.pages)) pages.push(...v.pages);
     if (Array.isArray(v.panels)) panels.push(...v.panels);
     if (!v.pages && !v.panels && (v.layout || v.prompt)) (v.layout ? pages : panels).push(v);
@@ -1860,7 +1869,7 @@ function parseJsonLoose(text) {
     if (panels.length > 1) panels.pop();
     else if (pages.length) { const lp = pages[pages.length - 1]; if (Array.isArray(lp.panels) && lp.panels.length > 1) lp.panels.pop(); else if (pages.length > 1) pages.pop(); }
   }
-  const r = {}; if (fmt) r.format = fmt; if (pages.length) r.pages = pages; if (panels.length) r.panels = panels;
+  const r = { cast }; if (fmt) r.format = fmt; if (pages.length) r.pages = pages; if (panels.length) r.panels = panels;
   return r;
 }
 function normPanel(p, wt) {
@@ -1922,6 +1931,19 @@ function normalizePages(data) {
   if (!pages.length) throw new Error('pages 배열이 비어 있습니다.');
   return pages;
 }
+/* AI가 준 외형(cast)을 캐릭터 프리셋에 넣는다. 이미 있는 캐릭터는 외형이 비어 있을 때만 채운다. */
+function mergeCast(cast) {
+  const added = [];
+  for (const c of cast) {
+    const name = c.name.trim(), prompt = c.prompt.trim();
+    if (!name || !prompt) continue;
+    const ex = settings.chars.find(x => x.name.trim() === name);
+    if (ex) { if (!String(ex.prompt || '').trim()) { ex.prompt = prompt; added.push(name); } }
+    else { settings.chars.push({ name, prompt }); added.push(name); }
+  }
+  if (added.length) { saveSettings(); renderCharSettings(); if (typeof refreshSpeakers === 'function') refreshSpeakers(); }
+  return added;
+}
 async function splitScript() {
   if (!(project.script || '').trim()) { setStatus('#split-status', '대본을 입력하세요.', true); return; }
   if (project.pages.length && !(await uiConfirm({ title: '새로 나누기', message: '기존 콘티와 생성된 이미지를 지우고 새로 나눕니다. 계속할까요?', okText: '새로 나누기', danger: true }))) return;
@@ -1948,8 +1970,10 @@ async function splitScript() {
     await ensureFonts(allText);
     pages.forEach((_, i) => syncOverlays(i));
     saveProjectNow(); renderStory(); renderCompose();
+    const added = mergeCast(parsed.cast || []);
     const nCut = pages.reduce((a, p) => a + p.panels.length, 0);
     setStatus('#split-status', project.format === 'webtoon' ? `완료: 웹툰 ${nCut}컷` : `완료: ${pages.length}페이지, ${nCut}컷`);
+    if (added.length) showToast(`캐릭터 ${added.join(', ')}의 외형을 설정에 넣었어요.`, '보기', () => { showTab('settings'); const t = document.createElement('button'); t.dataset.setopen = 'chars'; t.hidden = true; document.body.appendChild(t); t.click(); t.remove(); });
     if (llmTruncated) {
       setStatus('#split-status', `AI 응답이 길이 제한으로 잘려서 앞의 ${nCut}컷만 가져왔어요.`, true);
       uiAlert({ title: '응답이 중간에 잘렸어요', message: `AI가 답을 끝까지 쓰지 못해서 완성된 앞부분 ${nCut}컷만 가져왔어요.\n\n· 대본을 나눠서 두 번에 걸쳐 나누거나\n· 페이지(컷) 수를 줄이거나\n· 추론 설정을 낮추면(생각에 쓰는 분량이 줄어요) 끝까지 나올 가능성이 커요.`, okText: '확인' });
