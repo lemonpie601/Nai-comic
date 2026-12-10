@@ -978,6 +978,7 @@ function bindSettings() {
     const c = settings.llm[settings.llmProvider];
     $('#s-llmKey').value = c.key || ''; $('#s-llmModel').value = c.model || ''; $('#s-llmBase').value = c.base || '';
     $('#lbl-llmBase').style.display = settings.llmProvider === 'custom' ? '' : 'none';
+    $('#note-llmBase').style.display = settings.llmProvider === 'custom' ? '' : 'none';
     const help = {
       gemini: ['Google AI Studio에서 무료로 키를 받을 수 있어요.', 'https://aistudio.google.com/apikey', 'aistudio.google.com/apikey'],
       anthropic: ['Anthropic 콘솔에서 키를 만드세요.', 'https://console.anthropic.com/settings/keys', 'console.anthropic.com'],

@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data: blob:; img-src 'self' data: blob:; connect-src 'self' data: blob: https://image.novelai.net https://generativelanguage.googleapis.com https://api.anthropic.com https://api.openai.com https://openrouter.ai http://localhost:* http://127.0.0.1:*; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>콘티툰 - 콘티를 만화 페이지로</title>
 <meta name="description" content="콘티 대본을 컷으로 나누고 NovelAI로 컷 이미지를 만들어 페이지 만화나 세로 웹툰으로 배치하는 도구">
@@ -12,8 +13,8 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-kr/400.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-kr/900.css">
 <link rel="stylesheet" href="style.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+<script src="vendor/jszip.min.js"></script>
+<script src="vendor/mammoth.browser.min.js" defer></script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -151,7 +152,8 @@
             <option value="custom">OpenAI 호환 (직접 입력)</option>
           </select>
         </label>
-        <label id="lbl-llmBase">Base URL<input type="url" id="s-llmBase" placeholder="https://example.com/v1" spellcheck="false"></label>
+        <label id="lbl-llmBase">Base URL<input type="url" id="s-llmBase" placeholder="https://localhost:1234/v1" spellcheck="false"></label>
+        <p class="note" id="note-llmBase">보안 설정(CSP) 때문에 키는 정해진 주소로만 보낼 수 있어요. 직접 입력은 내 컴퓨터(localhost, 127.0.0.1)에서 돌리는 모델만 돼요. 다른 서버를 쓰려면 public/_headers와 index.html의 connect-src에 그 주소를 추가하세요.</p>
       </div>
       <div class="field secret"><label for="s-llmKey">API 키</label><div class="field-row"><input type="password" id="s-llmKey" autocomplete="off" spellcheck="false"><button type="button" class="icon-btn" data-reveal="s-llmKey" aria-label="키 보기"><svg aria-hidden="true"><use href="#i-eye"/></svg></button></div></div>
       <p class="note" id="llm-keyhelp"></p>
