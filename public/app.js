@@ -752,7 +752,7 @@ function bubbleTailPath(ctx, ov, L) {
   const t0 = Math.atan2(dy / b, dx / a);
   const ex = cx + Math.cos(t0) * a, ey = cy + Math.sin(t0) * b;
   if (Math.hypot(ov.tx - cx, ov.ty - cy) <= Math.hypot(ex - cx, ey - cy) + 6) return false;
-  const half = clamp(Math.min(a, b) * 0.34, 12, 38);
+  const half = clamp(Math.min(a, b) * 0.28, 10, 30);
   const dt = half / ((a + b) / 2);
   const inset = 0.82;                                  // 몸통 안쪽에서 시작해야 이음새가 안 보인다
   const p1 = [cx + Math.cos(t0 - dt) * a * inset, cy + Math.sin(t0 - dt) * b * inset];
@@ -772,6 +772,8 @@ function bubbleTailPath(ctx, ov, L) {
   // 두 변이 같은 방향으로 휘어 끝이 가늘어지는 쐐기 (좌우 꼬리가 서로 거울상)
   const m1x = (p1[0] + ov.tx) / 2 + nx * bend, m1y = (p1[1] + ov.ty) / 2 + ny * bend;
   const m2x = (p2[0] + ov.tx) / 2 + nx * bend, m2y = (p2[1] + ov.ty) / 2 + ny * bend;
+  // 곧은 삼각형 꼬리 (bend 값을 직접 준 경우에만 휘게)
+  if (!ov.bend) { ctx.moveTo(p1[0], p1[1]); ctx.lineTo(ov.tx, ov.ty); ctx.lineTo(p2[0], p2[1]); ctx.closePath(); return true; }
   ctx.moveTo(p1[0], p1[1]); ctx.quadraticCurveTo(m1x, m1y, ov.tx, ov.ty); ctx.quadraticCurveTo(m2x, m2y, p2[0], p2[1]); ctx.closePath();
   return true;
 }
