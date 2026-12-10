@@ -168,6 +168,7 @@ let project = loadProject();
 const imgCache = new Map();   // panelId -> {img, url, seed}
 let sel = null;               // {pi, id}
 let running = false, abortFlag = false;
+const genState = new Map();   // panelId -> "run" | "fail"
 
 function validDelay(a, b) { a = Number(a); b = Number(b); return Number.isFinite(a) && Number.isFinite(b) && a >= 1 && b >= a && b <= 120; }
 function loadSettings() {
@@ -187,7 +188,7 @@ function loadSettings() {
   } catch (e) { /* ignore */ }
   return d;
 }
-const saveSettings = () => { try { localStorage.setItem(LS_SETTINGS, JSON.stringify(settings)); } catch (e) { console.warn(e); } try { scheduleAutoSync(); } catch (e) { /* not ready */ } };
+const saveSettings = () => { try { localStorage.setItem(LS_SETTINGS, JSON.stringify(settings)); } catch (e) { console.warn(e); } try { scheduleAutoSync(); } catch (e) { /* not ready */ } try { updateStatusSoon(); } catch (e) { /* not ready */ } };
 
 function newProject() {
   return { id: uid(), format: 'page', script: '', pageCount: 2, webtoonW: 800, panelCount: 12, sliceH: 1280, range: '', extra: '', folder: '', sfxFont: '', pages: [] };
@@ -685,6 +686,7 @@ async function getCreds() {
     syncCreds = Object.assign(await deriveCreds(userId, pw), { src: userId + '\u0000' + pw });
   }
   try { if ($('#sy-remember').checked) localStorage.setItem(LS_SYNC_ID, userId); else localStorage.removeItem(LS_SYNC_ID); } catch (e) { /* ignore */ }
+  updateStatusSoon();
   return syncCreds;
 }
 async function syncSave(c) {
@@ -1149,7 +1151,7 @@ async function splitScript() {
     const out = await callLLM(project.format === 'webtoon' ? buildWebtoonSystemPrompt() : buildSystemPrompt(), buildUserPrompt());
     const pages = normalizePages(parseJsonLoose(out));
     await clearProjectImages();
-    project.id = uid(); project.pages = pages; applyFormatUI();
+    project.id = uid(); project.pages = pages; undoStack.length = 0; redoStack.length = 0; curPage = 0; zoom = 1; sel = null; genState.clear(); applyFormatUI();
     const allText = pages.flatMap(pg => pg.panels.flatMap(p => [p.caption, ...p.dialogue.map(d => d.text), ...p.sfx.map(s => s.text)])).join('');
     await ensureFonts(allText);
     pages.forEach((_, i) => syncOverlays(i));
@@ -1161,65 +1163,88 @@ async function splitScript() {
 }
 
 /* ===== 콘티 편집 UI ===== */
-function emptyHtml(kind, msg) {
+function emptyHtml(kind, msg, go, goLabel) {
   const art = kind === 'story'
     ? '<svg viewBox="0 0 120 90" aria-hidden="true"><rect x="12" y="14" width="46" height="62" rx="14" class="e1"/><rect x="64" y="14" width="44" height="28" rx="12" class="e2"/><rect x="64" y="48" width="44" height="28" rx="12" class="e3"/></svg>'
     : '<svg viewBox="0 0 120 90" aria-hidden="true"><rect x="22" y="10" width="62" height="72" rx="14" class="e1"/><path d="M70 30c0-8 6-14 14-14h14c8 0 14 6 14 14v8c0 8-6 14-14 14h-6l-10 9v-10c-7-1-12-7-12-14z" class="e2"/></svg>';
-  return `<div class="empty">${art}<p>${msg}</p></div>`;
+  return `<div class="empty">${art}<p>${msg}</p>${go ? `<button type="button" class="btn primary" data-go="${go}">${goLabel}</button>` : ''}</div>`;
 }
+const openPanels = new Set();
 function renderStory() {
   const box = $('#story');
-  if (!project.pages.length) { box.innerHTML = emptyHtml('story', '아직 콘티가 없어요. 위에 대본을 넣고 "컷 나누기"를 눌러 보세요.'); return; }
+  if (!project.pages.length) { box.innerHTML = emptyHtml('story', '아직 콘티가 없어요. "콘티 입력"에서 대본을 넣고 컷으로 나눠 보세요.', 'input', '콘티 입력으로'); return; }
   box.innerHTML = project.pages.map((pg, pi) => isWT(pg) ? `
     <div class="page-card" data-pi="${pi}">
-      <div class="ph"><h3>웹툰 스트립, ${pg.panels.length}컷 (${pageGeom(pg).W}x${pageGeom(pg).H}px)</h3></div>
-      ${pg.panels.map((p, qi) => panelCardHtml(pg, pi, p, qi)).join('')}
-      <button type="button" class="small" data-act="add-panel">맨 아래에 컷 추가</button>
+      <div class="ph"><h3>웹툰 스트립</h3><span class="count">${pg.panels.length}컷, ${pageGeom(pg).W}x${pageGeom(pg).H}px</span></div>
+      <div class="pc-grid">${pg.panels.map((p, qi) => panelCardHtml(pg, pi, p, qi)).join('')}</div>
+      <div class="row-btns add-row"><button type="button" class="btn sm" data-act="add-panel">맨 아래에 컷 추가</button></div>
     </div>` : `
     <div class="page-card" data-pi="${pi}">
       <div class="ph"><h3>${pi + 1}페이지</h3>
-        <label style="margin:0">레이아웃
-          <select data-act="layout">${Object.entries(TEMPLATES).map(([id, t]) => `<option value="${id}" ${id === pg.layout ? 'selected' : ''}>${esc(id)} ${esc(t.name)}</option>`).join('')}</select>
+        <label>레이아웃
+          <select data-act="layout">${Object.entries(TEMPLATES).map(([id, t]) => `<option value="${id}" ${id === pg.layout ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>
         </label>
       </div>
-      ${pg.panels.map((p, qi) => panelCardHtml(pg, pi, p, qi)).join('')}
-      <button type="button" class="small" data-act="add-panel">컷 추가</button>
+      <div class="pc-grid">${pg.panels.map((p, qi) => panelCardHtml(pg, pi, p, qi)).join('')}</div>
+      <div class="row-btns add-row"><button type="button" class="btn sm" data-act="add-panel">컷 추가</button></div>
     </div>`).join('');
   project.pages.forEach(pg => pg.panels.forEach(p => updateThumb(p.id)));
+  updateExpandBtn();
+}
+function updateExpandBtn() {
+  const b = $('#btn-expand-all'); if (!b) return;
+  const cards = $$('#story .panel-card');
+  b.hidden = !cards.length;
+  b.textContent = cards.length && cards.every(c => c.open) ? '모두 접기' : '모두 펼치기';
 }
 function panelCardHtml(pg, pi, p, qi) {
   const sz = panelSize(pg, qi), wt = isWT(pg);
   const charChips = settings.chars.map(c => `<label class="chip"><input type="checkbox" data-f="char" value="${esc(c.name)}" ${p.characters.includes(c.name) ? 'checked' : ''}>${esc(c.name)}</label>`).join('')
-    || '<span class="note">설정에서 캐릭터 프리셋을 추가하세요.</span>';
+    || '<span class="note">설정의 "캐릭터"에서 프리셋을 추가하면 여기서 고를 수 있어요.</span>';
   const unknown = p.characters.filter(n => !settings.chars.some(c => c.name === n));
+  const first = p.dialogue.find(d => d.text) || null;
+  const preview = first ? `${first.speaker ? first.speaker + ': ' : ''}${first.text.replace(/\n/g, ' ')}` : (p.note || '');
   return `
-  <div class="panel-card" data-q="${qi}" data-id="${p.id}">
-    <div class="thumb">
-      <div class="ph-img" id="thumb-${p.id}" style="aspect-ratio:${sz.w}/${sz.h}">이미지 없음</div>
-      <div class="meta">${qi + 1}컷, ${sz.w}x${sz.h}<span id="seed-${p.id}"></span></div>
-      <button type="button" class="small" data-act="regen">이 컷 다시 뽑기</button>
-      <button type="button" class="small danger" data-act="del-panel">컷 삭제</button>
-      ${wt ? '<button type="button" class="small" data-act="add-below">아래에 컷 추가</button>' : ''}
-    </div>
-    <div>
-      ${wt ? wtControlsHtml(pg, p, qi) : ''}
-      <div class="grid2">
-        <label>샷<input type="text" data-f="shot" value="${esc(p.shot)}"></label>
-        <label>연출 메모<input type="text" data-f="note" value="${esc(p.note)}"></label>
+  <details class="panel-card" data-q="${qi}" data-id="${p.id}" ${openPanels.has(p.id) ? 'open' : ''}>
+    <summary>
+      <span class="thumb-mini" id="tmini-${p.id}">없음</span>
+      <span class="pc-text">
+        <span class="pc-line1"><span class="pc-num">${qi + 1}컷</span><span class="tag" id="tstate-${p.id}">이미지 없음</span>${p.characters.length ? `<span class="tag">${esc(p.characters.join(', '))}</span>` : ''}</span>
+        <span class="pc-shot">${esc(p.shot || '샷 미정')}</span>
+        <span class="pc-line2">${esc(preview)}</span>
+      </span>
+    </summary>
+    <div class="pc-body">
+      <div class="pc-img">
+        <div class="ph-img" id="thumb-${p.id}" style="aspect-ratio:${sz.w}/${sz.h}">이미지 없음</div>
+        <div class="pc-meta"><span>${sz.w}x${sz.h}<span id="seed-${p.id}"></span></span>
+          <span class="pc-acts">
+            <button type="button" class="small" data-act="regen">다시 뽑기</button>
+            ${wt ? '<button type="button" class="small" data-act="add-below">아래에 추가</button>' : ''}
+            <button type="button" class="small danger" data-act="del-panel">삭제</button>
+          </span>
+        </div>
       </div>
-      <div class="sub">등장 캐릭터${unknown.length ? ` (프리셋에 없음: ${esc(unknown.join(', '))})` : ''}</div>
-      <div class="chips">${charChips}</div>
-      <label>NovelAI 프롬프트 (장면)<textarea data-f="prompt" rows="5">${esc(p.prompt)}</textarea></label>
-      <label>추가 네거티브<input type="text" data-f="negative_extra" value="${esc(p.negative_extra)}"></label>
-      <div class="sub">대사</div>
-      ${p.dialogue.map((d, i) => dlgRow(d, i)).join('')}
-      <button type="button" class="small" data-act="add-dlg">대사 추가</button>
-      <div class="sub">효과음</div>
-      ${p.sfx.map((s, i) => `<div class="rowline" data-i="${i}"><input class="tx" type="text" data-f="sfx-text" value="${esc(s.text)}"><button type="button" class="small danger" data-act="del-sfx">삭제</button></div>`).join('')}
-      <button type="button" class="small" data-act="add-sfx">효과음 추가</button>
-      <label>캡션<input type="text" data-f="caption" value="${esc(p.caption)}"></label>
+      <div class="pc-form">
+        ${wt ? wtControlsHtml(pg, p, qi) : ''}
+        <div class="grid2">
+          <label>샷<input type="text" data-f="shot" value="${esc(p.shot)}"></label>
+          <label>연출 메모<input type="text" data-f="note" value="${esc(p.note)}"></label>
+        </div>
+        <div class="sub">등장 캐릭터${unknown.length ? ` (프리셋에 없음: ${esc(unknown.join(', '))})` : ''}</div>
+        <div class="chips">${charChips}</div>
+        <label>장면 프롬프트 (NovelAI)<textarea data-f="prompt" rows="5" spellcheck="false">${esc(p.prompt)}</textarea></label>
+        <label>추가 네거티브<input type="text" data-f="negative_extra" value="${esc(p.negative_extra)}" spellcheck="false"></label>
+        <div class="sub">대사</div>
+        ${p.dialogue.map((d, i) => dlgRow(d, i)).join('')}
+        <button type="button" class="small add-line" data-act="add-dlg">대사 추가</button>
+        <div class="sub">효과음</div>
+        ${p.sfx.map((s, i) => `<div class="rowline" data-i="${i}"><input class="tx" type="text" data-f="sfx-text" value="${esc(s.text)}" aria-label="효과음"><button type="button" class="small danger" data-act="del-sfx">삭제</button></div>`).join('')}
+        <button type="button" class="small add-line" data-act="add-sfx">효과음 추가</button>
+        <label>캡션<input type="text" data-f="caption" value="${esc(p.caption)}"></label>
+      </div>
     </div>
-  </div>`;
+  </details>`;
 }
 function wtControlsHtml(pg, p, qi) {
   const opt = (map, cur) => Object.keys(map).map(k => `<option value="${k}" ${k === cur ? 'selected' : ''}>${map[k]}</option>`).join('');
@@ -1227,8 +1252,7 @@ function wtControlsHtml(pg, p, qi) {
     <label>높이<select data-f="wt-height">${opt({ s: 's 낮게 (0.55W)', m: 'm 보통 (0.8W)', l: 'l 크게 (1.1W)', xl: 'xl 아주 크게 (1.5W)' }, p.height || 'm')}</select></label>
     <label>아래 간격<select data-f="wt-gap">${opt({ tight: '좁게 (40px)', normal: '보통 (120px)', long: '길게 (400px)' }, p.gap_after || 'normal')}</select></label>
     <label class="chip"><input type="checkbox" data-f="wt-border" ${p.border !== false ? 'checked' : ''}>테두리</label>
-    <button type="button" class="small" data-act="up" aria-label="위로" ${qi === 0 ? 'disabled' : ''}>위로</button>
-    <button type="button" class="small" data-act="down" aria-label="아래로" ${qi === pg.panels.length - 1 ? 'disabled' : ''}>아래로</button>
+    <span class="mv"><button type="button" class="small" data-act="up" ${qi === 0 ? 'disabled' : ''}>위로</button><button type="button" class="small" data-act="down" ${qi === pg.panels.length - 1 ? 'disabled' : ''}>아래로</button></span>
   </div>`;
 }
 function newPanel(pg) {
@@ -1251,16 +1275,19 @@ function relayoutWT(pi, mutate) {
   syncOverlays(pi); saveProjectNow(); renderStory(); renderCompose();
 }
 function dlgRow(d, i) {
-  return `<div class="rowline" data-i="${i}"><input class="sp" type="text" list="dl-speakers" data-f="dlg-speaker" value="${esc(d.speaker)}" placeholder="화자"><input class="tx" type="text" data-f="dlg-text" value="${esc(d.text)}" placeholder="대사"><button type="button" class="small danger" data-act="del-dlg">삭제</button></div>`;
+  return `<div class="rowline" data-i="${i}"><input class="sp" type="text" list="dl-speakers" data-f="dlg-speaker" value="${esc(d.speaker)}" placeholder="화자" aria-label="화자"><input class="tx" type="text" data-f="dlg-text" value="${esc(d.text)}" placeholder="대사" aria-label="대사"><button type="button" class="small danger" data-act="del-dlg">삭제</button></div>`;
 }
 function updateThumb(id) {
   updateBadges();
-  const el = document.getElementById('thumb-' + id); if (!el) return;
   const im = imgCache.get(id);
-  if (im) { el.innerHTML = `<img src="${im.url}" alt="">`; el.style.aspectRatio = 'auto'; }
-  else { el.textContent = '이미지 없음'; }
+  const el = document.getElementById('thumb-' + id);
+  if (el) { if (im) { el.innerHTML = `<img src="${im.url}" alt="">`; } else { el.textContent = '이미지 없음'; } }
+  const mini = document.getElementById('tmini-' + id);
+  if (mini) { if (im) mini.innerHTML = `<img src="${im.url}" alt="">`; else mini.textContent = '없음'; }
+  const st = document.getElementById('tstate-' + id);
+  if (st) { const g = genState.get(id); const [cls, txt] = g === 'run' ? ['run', '생성 중'] : g === 'fail' ? ['err', '실패'] : im ? ['ok', '완료'] : ['', '이미지 없음']; st.className = 'tag ' + cls; st.textContent = txt; }
   const s = document.getElementById('seed-' + id);
-  if (s) s.textContent = im && im.seed != null ? ` · seed ${im.seed}` : '';
+  if (s) s.textContent = im && im.seed != null ? `, seed ${im.seed}` : '';
 }
 function bindStory() {
   const box = $('#story');
@@ -1272,6 +1299,16 @@ function bindStory() {
     return { pi, qi, pg: project.pages[pi], p: pc ? project.pages[pi].panels[qi] : null, row: e.target.closest('.rowline') };
   };
   const refresh = debounce(pi => { syncOverlays(pi); saveProject(); drawCanvas(pi); refreshSelBox(pi); }, 250);
+  box.addEventListener('toggle', e => {
+    const d = e.target; if (!d.classList || !d.classList.contains('panel-card')) return;
+    if (d.open) openPanels.add(d.dataset.id); else openPanels.delete(d.dataset.id);
+    updateExpandBtn();
+  }, true);
+  $('#btn-expand-all').addEventListener('click', () => {
+    const cards = $$('#story .panel-card'), open = !cards.every(c => c.open);
+    cards.forEach(c => { c.open = open; if (open) openPanels.add(c.dataset.id); else openPanels.delete(c.dataset.id); });
+    updateExpandBtn();
+  });
   box.addEventListener('input', e => {
     const f = e.target.dataset.f; if (!f) return;
     const c = ctxOf(e); if (!c || !c.p) return;
@@ -1305,9 +1342,9 @@ function bindStory() {
     const act = btn.dataset.act, c = ctxOf(e); if (!c) return;
     const redo = () => { syncOverlays(c.pi); saveProjectNow(); renderStory(); renderCompose(); };
     if (act === 'regen') { regenOne(c.pi, c.qi); }
-    else if (act === 'add-dlg') { c.p.dialogue.push({ speaker: '', text: '' }); renderStory(); }
+    else if (act === 'add-dlg') { c.p.dialogue.push({ speaker: '', text: '' }); openPanels.add(c.p.id); renderStory(); }
     else if (act === 'del-dlg') { c.p.dialogue.splice(Number(c.row.dataset.i), 1); redo(); }
-    else if (act === 'add-sfx') { c.p.sfx.push({ text: '' }); renderStory(); }
+    else if (act === 'add-sfx') { c.p.sfx.push({ text: '' }); openPanels.add(c.p.id); renderStory(); }
     else if (act === 'del-sfx') { c.p.sfx.splice(Number(c.row.dataset.i), 1); redo(); }
     else if (act === 'up' || act === 'down') {
       const j = c.qi + (act === 'up' ? -1 : 1); if (j < 0 || j >= c.pg.panels.length) return;
@@ -1397,6 +1434,12 @@ async function makePlaceholder(w, h, label, shade) {
 }
 async function generatePanel(pi, qi) {
   const pg = project.pages[pi], panel = pg.panels[qi];
+  genState.set(panel.id, 'run'); updateThumb(panel.id); renderQueue();
+  try { await generatePanelInner(pi, qi, pg, panel); genState.delete(panel.id); }
+  catch (e) { genState.set(panel.id, 'fail'); throw e; }
+  finally { updateThumb(panel.id); renderQueue(); }
+}
+async function generatePanelInner(pi, qi, pg, panel) {
   const seed = Math.floor(Math.random() * 4294967295);
   let blob;
   if (settings.demo) {
@@ -1467,7 +1510,7 @@ async function runQueue(all) {
   const wasAbort = abortFlag;
   abortFlag = false;
   updateBadges();
-  if (!wasAbort && done) showToast(`이미지 ${done}장을 만들었어요.`, '배치 보기', () => { const c = $('#sec-compose'); if (c) c.scrollIntoView({ behavior: 'smooth' }); });
+  if (!wasAbort && done) showToast(`이미지 ${done}장을 만들었어요.`, '배치 보기', () => { showTab('generate'); const c = $('#stage'); if (c && !isDesk()) c.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' }); });
 }
 async function regenOne(pi, qi) {
   if (running) return;
@@ -1479,40 +1522,134 @@ async function regenOne(pi, qi) {
 }
 
 /* ===== 페이지 구성 UI ===== */
-const canvases = [];
+/* 한 번에 한 페이지(또는 웹툰 스트립)만 작업대에 올린다. */
+let curPage = 0, zoom = 1;
+const isDesk = () => matchMedia('(min-width:1024px)').matches;
 function renderCompose() {
-  const box = $('#compose'); canvases.length = 0;
-  const prevScroll = $$('.cv-wrap', box).map(w => w.scrollTop);
+  const box = $('#compose');
+  const prevScroll = { t: $('#stage').scrollTop, l: $('#stage').scrollLeft };
   updateExportUI();
-  if (!project.pages.length) { box.innerHTML = emptyHtml('compose', '콘티가 만들어지면 여기에 페이지가 놓여요.'); return; }
-  box.innerHTML = project.pages.map((pg, pi) => { const geo = pageGeom(pg), wt = isWT(pg); return `
-    <div class="compose-card ${wt ? 'wt' : ''}" data-pi="${pi}">
-      <div class="${wt ? 'cv-wrap' : ''}"><canvas width="${geo.W}" height="${geo.H}" id="cv-${pi}"></canvas></div>
-      <div class="compose-side">
-        <h3>${wt ? '웹툰 스트립' : (pi + 1) + '페이지'}</h3>
-        <div class="row-btns">
-          <button type="button" class="small" data-pact="add-bubble">말풍선 추가</button>
-          <button type="button" class="small" data-pact="add-sfx">효과음 추가</button>
-          <button type="button" class="small" data-pact="add-cap">캡션 추가</button>
-        </div>
-        <div class="sel-box" id="selbox-${pi}"></div>
-        <details><summary style="font-size:14px;min-height:36px">컷 이미지 크롭 위치</summary>
-          <div class="crop-list">${pg.panels.map((p, qi) => `
-            <label><span>${qi + 1}컷</span>
-              <input type="range" min="0" max="1" step="0.01" value="${p.cropX ?? 0.5}" data-crop="x" data-q="${qi}" aria-label="${qi + 1}컷 가로 위치">
-              <input type="range" min="0" max="1" step="0.01" value="${p.cropY ?? 0.5}" data-crop="y" data-q="${qi}" aria-label="${qi + 1}컷 세로 위치"></label>`).join('')}
-            <p class="note">왼쪽 슬라이더 X, 오른쪽 슬라이더 Y (0~1)</p>
-          </div>
-        </details>
-        <div class="row-btns">
-          <button type="button" class="small" data-pact="reset">말풍선 위치 초기화</button>
-          <button type="button" class="primary" data-pact="jpg">${wt ? '한 장으로 저장 (긴 JPG)' : '페이지 JPG 저장'}</button>
-        </div>
-      </div>
-    </div>`; }).join('');
-  project.pages.forEach((_, pi) => { attachCanvas(pi); refreshSelBox(pi); drawCanvas(pi); });
-  $$('.cv-wrap', box).forEach((w, i) => { w.scrollTop = prevScroll[i] || 0; });
+  if (curPage >= project.pages.length) curPage = Math.max(0, project.pages.length - 1);
+  $('#ws').dataset.pi = String(curPage);
+  const selbox = $('#inspector .sel-box'); selbox.id = 'selbox-' + curPage;
+  renderPageChips();
+  if (!project.pages.length) {
+    box.innerHTML = emptyHtml('compose', '콘티를 만들면 여기에 페이지가 놓여요.', 'input', '콘티 입력으로');
+    $('#crop-list').innerHTML = ''; refreshSelBox(curPage); renderQueue(); return;
+  }
+  const pg = project.pages[curPage], geo = pageGeom(pg);
+  $('#stage').classList.toggle('wt', isWT(pg));
+  box.innerHTML = `<div class="compose-card ${isWT(pg) ? 'wt' : ''}" data-pi="${curPage}"><canvas width="${geo.W}" height="${geo.H}" id="cv-${curPage}" aria-label="${isWT(pg) ? '웹툰 스트립' : (curPage + 1) + '페이지'} 캔버스"></canvas></div>`;
+  $('#crop-list').innerHTML = pg.panels.map((p, qi) => `
+    <label><span>${qi + 1}컷</span>
+      <input type="range" min="0" max="1" step="0.01" value="${p.cropX ?? 0.5}" data-crop="x" data-q="${qi}" aria-label="${qi + 1}컷 가로 위치">
+      <input type="range" min="0" max="1" step="0.01" value="${p.cropY ?? 0.5}" data-crop="y" data-q="${qi}" aria-label="${qi + 1}컷 세로 위치"></label>`).join('') + '<p class="note">왼쪽은 가로, 오른쪽은 세로 위치예요.</p>';
+  $('#btn-page-jpg').textContent = isWT(pg) ? '긴 JPG로 저장' : '이 페이지 JPG';
+  attachCanvas(curPage); refreshSelBox(curPage); applyZoom(); drawCanvas(curPage);
+  $('#stage').scrollTop = prevScroll.t; $('#stage').scrollLeft = prevScroll.l;
+  renderQueue(); updateHistBtns();
 }
+function renderPageChips() {
+  const box = $('#page-chips');
+  if (project.pages.length <= 1) { box.innerHTML = project.pages.length && isWT(project.pages[0]) ? '<button type="button" role="tab" aria-selected="true" tabindex="0">웹툰</button>' : (project.pages.length ? '<button type="button" role="tab" aria-selected="true" tabindex="0">1페이지</button>' : ''); return; }
+  box.innerHTML = project.pages.map((_, i) => `<button type="button" role="tab" data-page="${i}" aria-selected="${i === curPage}" tabindex="${i === curPage ? 0 : -1}">${i + 1}p</button>`).join('');
+}
+function setPage(i) {
+  if (i === curPage || !project.pages[i]) return;
+  if (sel) { sel = null; }
+  curPage = i; closeSheet(); renderCompose();
+}
+/* 확대: 1 = 맞춤. 페이지 만화는 작업대 높이까지, 웹툰은 너비에 맞춘다. */
+function fitWidth() {
+  const st = $('#stage'), pg = project.pages[curPage]; if (!pg) return 0;
+  const geo = pageGeom(pg), cs = getComputedStyle(st);
+  const w = st.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  if (isWT(pg) || !isDesk()) return w;
+  const h = st.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+  return Math.max(120, Math.min(w, h > 160 ? h * geo.W / geo.H : w));
+}
+function applyZoom() {
+  const cv = document.getElementById('cv-' + curPage); if (!cv) return;
+  cv.style.width = Math.round(fitWidth() * zoom) + 'px';
+  $('#zoom-val').textContent = zoom === 1 ? '맞춤' : Math.round(zoom * 100) + '%';
+}
+function setZoom(z, anchor) {
+  const st = $('#stage'), old = zoom;
+  z = clamp(Math.round(z * 100) / 100, 0.5, 4); if (z === old) return;
+  const ax = anchor ? anchor.x : st.clientWidth / 2, ay = anchor ? anchor.y : st.clientHeight / 2;
+  const fx = (st.scrollLeft + ax) / Math.max(1, st.scrollWidth), fy = (st.scrollTop + ay) / Math.max(1, st.scrollHeight);
+  zoom = z; applyZoom();
+  st.scrollLeft = fx * st.scrollWidth - ax; st.scrollTop = fy * st.scrollHeight - ay;
+}
+const ZSTEPS = [0.5, 0.75, 1, 1.5, 2, 3, 4];
+const zoomStep = dir => { const i = ZSTEPS.findIndex(v => v >= zoom - 1e-6); setZoom(dir > 0 ? ZSTEPS[Math.min(ZSTEPS.length - 1, ZSTEPS[i] > zoom + 1e-6 ? i : i + 1)] : ZSTEPS[Math.max(0, i - 1)]); };
+
+/* 실행 취소 / 다시 실행 : 페이지 오버레이 스냅숏 */
+const undoStack = [], redoStack = [];
+function snap(pi) {
+  const pg = project.pages[pi]; if (!pg) return;
+  undoStack.push({ pi, ov: JSON.stringify(pg.overlays || []), dk: JSON.stringify(pg.deletedKeys || []) });
+  if (undoStack.length > 60) undoStack.shift();
+  redoStack.length = 0; updateHistBtns();
+}
+function restoreSnap(from, to) {
+  const s_ = from.pop(); if (!s_) return;
+  const pg = project.pages[s_.pi]; if (!pg) return;
+  to.push({ pi: s_.pi, ov: JSON.stringify(pg.overlays || []), dk: JSON.stringify(pg.deletedKeys || []) });
+  pg.overlays = JSON.parse(s_.ov); pg.deletedKeys = JSON.parse(s_.dk);
+  if (sel && !pg.overlays.some(o => o.id === sel.id)) sel = null;
+  saveProject();
+  if (s_.pi !== curPage) { curPage = s_.pi; renderCompose(); } else { refreshSelBox(curPage); drawCanvas(curPage); }
+  updateHistBtns();
+}
+const undo = () => restoreSnap(undoStack, redoStack);
+const redo = () => restoreSnap(redoStack, undoStack);
+function updateHistBtns() {
+  const u = $('[data-hist=undo]'), r = $('[data-hist=redo]');
+  if (u) u.disabled = !undoStack.length; if (r) r.disabled = !redoStack.length;
+}
+
+/* 바텀시트 (폰·태블릿) */
+function openSheet(tools) {
+  const ws = $('#ws');
+  ws.classList.toggle('show-tools', !!tools);
+  $('#btn-page-tools').setAttribute('aria-expanded', tools ? 'true' : 'false');
+  $('#insp-title').textContent = tools ? '페이지 도구' : selLabel();
+  if (isDesk()) return;
+  ws.classList.add('sheet-open'); document.body.classList.add('sheet-pad');
+  $('#sheet-back').hidden = !tools;
+}
+function closeSheet() {
+  const ws = $('#ws'); ws.classList.remove('sheet-open', 'show-tools'); document.body.classList.remove('sheet-pad');
+  $('#btn-page-tools').setAttribute('aria-expanded', 'false');
+  $('#sheet-back').hidden = true;
+  $('#insp-title').textContent = selLabel();
+}
+function selLabel() { const ov = selOv(); return ov ? ({ bubble: '말풍선', sfx: '효과음', caption: '캡션' }[ov.type] + (ov.speaker ? ' (' + ov.speaker + ')' : '')) : '속성'; }
+function selectOv(pi, id) {
+  sel = id ? { pi, id } : null;
+  if (sel) startAnts();
+  refreshSelBox(pi); drawCanvas(pi);
+  if (sel) { openSheet(false); revealSel(); } else if (!$('#ws').classList.contains('show-tools')) closeSheet();
+  $('#insp-title').textContent = selLabel();
+}
+/* 폰: 바텀시트가 선택한 말풍선을 가리면 위로 올려 보이게 한다 */
+function revealSel() {
+  if (isDesk()) return;
+  requestAnimationFrame(() => {
+    const ov = selOv(), cv = document.getElementById('cv-' + curPage); if (!ov || !cv) return;
+    const r = cv.getBoundingClientRect(), k = r.width / cv.width, bb = overlayBBox(ov);
+    const top = r.top + bb[1] * k, bottom = r.top + bb[3] * k;
+    const sheetTop = window.innerHeight - Math.min(window.innerHeight * 0.52, 520);
+    const st = $('#stage');
+    if (bottom > sheetTop - 12) {
+      const d = bottom - (sheetTop - 24);
+      if (st.classList.contains('wt')) st.scrollBy({ top: d, behavior: reducedMotion() ? 'auto' : 'smooth' });
+      else window.scrollBy({ top: Math.min(d, top - 70), behavior: reducedMotion() ? 'auto' : 'smooth' });
+    }
+  });
+}
+
 const drawQueued = {};
 function drawCanvas(pi) {
   if (drawQueued[pi]) return;
@@ -1526,35 +1663,35 @@ function drawCanvas(pi) {
   });
 }
 function drawAll() { project.pages.forEach((_, i) => drawCanvas(i)); }
-function selOv() { if (!sel) return null; return (project.pages[sel.pi].overlays || []).find(o => o.id === sel.id) || null; }
+function selOv() { if (!sel || !project.pages[sel.pi]) return null; return (project.pages[sel.pi].overlays || []).find(o => o.id === sel.id) || null; }
 
 function attachCanvas(pi) {
   const cv = document.getElementById('cv-' + pi);
   let drag = null, press = null;
   const toPage = e => { const r = cv.getBoundingClientRect(); const s = cv.width / r.width; return { x: (e.clientX - r.left) * s, y: (e.clientY - r.top) * s, s }; };
   const clearPress = () => { if (press) { clearTimeout(press.t); press = null; } };
-  const focusText = () => { const ta = document.getElementById('selta-' + pi); if (ta) { ta.focus(); ta.select(); } };
+  const focusText = () => { openSheet(false); setTimeout(() => { const ta = document.getElementById('selta-' + pi); if (ta) { ta.focus(); ta.select(); } }, 60); };
   cv.addEventListener('touchstart', e => {
-    const t = e.touches[0]; if (!t) return;
+    const t = e.touches[0]; if (!t || e.touches.length > 1) return;
     const p = toPage(t); if (hitTest(pi, p.x, p.y)) e.preventDefault();
   }, { passive: false });
   cv.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
     const p = toPage(e);
     const h = hitTest(pi, p.x, p.y);
-    if (!h) { if (sel && sel.pi === pi) { sel = null; refreshSelBox(pi); drawCanvas(pi); } return; }
+    if (!h) { if (sel && sel.pi === pi) selectOv(pi, null); return; }
     cv.setPointerCapture(e.pointerId);
     const changed = !sel || sel.pi !== pi || sel.id !== h.ov.id;
-    if (sel && sel.pi !== pi) { const old = sel.pi; sel = null; refreshSelBox(old); drawCanvas(old); }
-    sel = { pi, id: h.ov.id }; startAnts();
     drag = { ov: h.ov, part: h.part, sx: p.x, sy: p.y, ox: h.ov.x, oy: h.ov.y, otx: h.ov.tx, oty: h.ov.ty, moved: false };
-    press = { t: setTimeout(() => { if (drag && !drag.moved) { drag = null; focusText(); } }, 650) };
-    if (changed) refreshSelBox(pi);
-    drawCanvas(pi);
+    press = { t: setTimeout(() => { if (drag && !drag.moved) { drag = null; focusText(); } }, 600) };
+    cv.classList.add('grabbing');
+    if (changed) selectOv(pi, h.ov.id); else drawCanvas(pi);
   });
   cv.addEventListener('pointermove', e => {
-    if (!drag) return;
+    if (!drag) { if (e.pointerType === 'mouse') { const p = toPage(e); cv.classList.toggle('grab', !!hitTest(pi, p.x, p.y)); } return; }
     const p = toPage(e), dx = p.x - drag.sx, dy = p.y - drag.sy;
     if (!drag.moved && Math.hypot(dx, dy) < 6 * p.s) return;
+    if (!drag.moved) snap(pi);
     drag.moved = true; clearPress();
     const ov = drag.ov;
     if (drag.part === 'tail') { ov.tx = Math.round(drag.otx + dx); ov.ty = Math.round(drag.oty + dy); }
@@ -1564,42 +1701,67 @@ function attachCanvas(pi) {
     }
     drawCanvas(pi);
   });
-  const end = () => { clearPress(); if (drag && drag.moved) saveProject(); drag = null; };
+  const end = () => { clearPress(); cv.classList.remove('grabbing'); if (drag && drag.moved) saveProject(); drag = null; };
   cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
   cv.addEventListener('dblclick', e => { const p = toPage(e); if (hitTest(pi, p.x, p.y)) focusText(); });
 }
 function refreshSelBox(pi) {
   const box = document.getElementById('selbox-' + pi); if (!box) return;
   const ov = (sel && sel.pi === pi) ? selOv() : null;
-  if (!ov) { box.innerHTML = '<span class="none">말풍선, 효과음, 캡션을 눌러 선택하세요.</span>'; return; }
-  const label = { bubble: '말풍선', sfx: '효과음', caption: '캡션' }[ov.type];
+  $('#insp-title').textContent = $('#ws').classList.contains('show-tools') ? '페이지 도구' : selLabel();
+  if (!ov) { box.innerHTML = '<span class="none">캔버스에서 말풍선, 효과음, 캡션을 누르면 여기서 고칠 수 있어요.</span>'; return; }
   const range = { bubble: [18, 64], sfx: [30, 260], caption: [16, 54] }[ov.type];
   box.innerHTML = `
-    <div class="sub" style="margin-top:0">선택: ${label}${ov.speaker ? ' (' + esc(ov.speaker) + ')' : ''}</div>
-    <textarea id="selta-${pi}" rows="2">${esc(ov.text)}</textarea>
+    <label>문구<textarea id="selta-${pi}" rows="2">${esc(ov.text)}</textarea></label>
     <label>폰트 <select data-selp="font">${fontOptionsHtml(ov.font || '', ov.type === 'sfx' ? '기본 (Noto Sans KR 굵게)' : '기본 (Noto Sans KR)')}</select></label>
     <label>크기 <input type="range" data-selp="size" min="${range[0]}" max="${range[1]}" value="${ov.size}"></label>
-    ${ov.type === 'sfx' ? `<label>회전 <input type="range" data-selp="rot" min="-45" max="45" step="0.5" value="${ov.rot || 0}"></label>
-    <label>외곽선 굵기 <input type="range" data-selp="strokeW" min="0" max="16" step="1" value="${Math.round(sfxStrokeW(ov))}"></label>
+    ${ov.type === 'sfx' ? `<div class="sel-grid">
+      <label>회전 <input type="range" data-selp="rot" min="-45" max="45" step="0.5" value="${ov.rot || 0}"></label>
+      <label>외곽선 <input type="range" data-selp="strokeW" min="0" max="16" step="1" value="${Math.round(sfxStrokeW(ov))}"></label>
+    </div>
     <div class="color-row">
-      <label>글자색 <input type="color" data-selp="fill" value="${ov.fill || '#000000'}"></label>
-      <label>외곽선색 <input type="color" data-selp="stroke" value="${ov.stroke || '#ffffff'}"></label>
+      <label><input type="color" data-selp="fill" value="${ov.fill || '#000000'}" aria-label="글자색">글자색</label>
+      <label><input type="color" data-selp="stroke" value="${ov.stroke || '#ffffff'}" aria-label="외곽선색">외곽선색</label>
     </div>` : ''}
     <button type="button" class="small danger" data-selp="del">삭제</button>`;
 }
+function addOverlay(kind) {
+  const pi = curPage, pg = project.pages[pi]; if (!pg) return;
+  const cv = document.getElementById('cv-' + pi), st = $('#stage'); if (!cv) return;
+  const r = cv.getBoundingClientRect(), sr = st.getBoundingClientRect(), k = cv.width / r.width;
+  const vx = clamp((sr.left + sr.width / 2 - r.left) * k, 60, cv.width - 60);
+  const vy = clamp((sr.top + Math.min(sr.height, window.innerHeight - sr.top) / 2 - r.top) * k, 60, cv.height - 60);
+  const cx = Math.round(vx), cy = Math.round(vy);
+  const b = pg.panels.length ? panelBox(pg, 0) : [100, 100, 700, 700];
+  let ov;
+  if (kind === 'add-bubble') ov = { id: uid(), type: 'bubble', text: '대사', speaker: '', size: 32, x: cx, y: cy, tx: cx, ty: cy + 140 };
+  else if (kind === 'add-sfx') ov = { id: uid(), type: 'sfx', text: '쾅', size: 90, x: cx, y: cy, rot: -6, font: project.sfxFont || '', strokeW: 10, fill: '#000', stroke: '#fff' };
+  else ov = { id: uid(), type: 'caption', text: '캡션', size: 26, x: isWT(pg) ? 40 : b[0] + 3, y: isWT(pg) ? cy : b[1] + 3 };
+  snap(pi); pg.overlays.push(ov); saveProject(); selectOv(pi, ov.id);
+}
+function deleteSel() {
+  const ov = selOv(); if (!ov) return;
+  const pi = sel.pi, pg = project.pages[pi];
+  snap(pi);
+  pg.overlays = pg.overlays.filter(o => o.id !== ov.id);
+  if (ov.key) (pg.deletedKeys = pg.deletedKeys || []).push(ov.key);
+  saveProject(); selectOv(pi, null);
+}
 function bindCompose() {
-  const box = $('#compose');
-  box.addEventListener('pointerdown', e => { if (e.target.dataset && e.target.dataset.selp === 'font') loadAllFontCss(); });
-  box.addEventListener('focusin', e => { if (e.target.dataset && e.target.dataset.selp === 'font') loadAllFontCss(); });
-  box.addEventListener('input', e => {
-    const card = e.target.closest('.compose-card'); if (!card) return;
-    const pi = Number(card.dataset.pi), pg = project.pages[pi];
+  const sec = $('#sec-compose');
+  sec.addEventListener('pointerdown', e => { if (e.target.dataset && e.target.dataset.selp === 'font') loadAllFontCss(); });
+  sec.addEventListener('focusin', e => { if (e.target.dataset && e.target.dataset.selp === 'font') loadAllFontCss(); });
+  sec.addEventListener('focusout', e => { if (e.target.closest && e.target.closest('#inspector')) sec._snapped = false; });
+  sec.addEventListener('input', e => {
+    if (!e.target.closest('#inspector')) return;
+    const pi = curPage, pg = project.pages[pi]; if (!pg) return;
     if (e.target.dataset.crop) {
       const p = pg.panels[Number(e.target.dataset.q)];
       p[e.target.dataset.crop === 'x' ? 'cropX' : 'cropY'] = Number(e.target.value);
       saveProject(); drawCanvas(pi); return;
     }
     const ov = selOv(); if (!ov) return;
+    if (!sec._snapped) { snap(pi); sec._snapped = true; }
     if (e.target.id === 'selta-' + pi) { ov.text = e.target.value; ensureFonts(ov.text).then(() => drawCanvas(pi)); }
     else if (e.target.dataset.selp === 'size') ov.size = Number(e.target.value);
     else if (e.target.dataset.selp === 'rot') ov.rot = Number(e.target.value);
@@ -1610,34 +1772,102 @@ function bindCompose() {
     else return;
     saveProject(); drawCanvas(pi);
   });
-  box.addEventListener('click', async e => {
-    const card = e.target.closest('.compose-card'); if (!card) return;
-    const pi = Number(card.dataset.pi), pg = project.pages[pi];
-    const selp = e.target.dataset.selp, pact = e.target.dataset.pact;
-    if (selp === 'del') {
-      const ov = selOv(); if (!ov) return;
-      pg.overlays = pg.overlays.filter(o => o.id !== ov.id);
-      if (ov.key) (pg.deletedKeys = pg.deletedKeys || []).push(ov.key);
-      sel = null; saveProject(); refreshSelBox(pi); drawCanvas(pi);
-    }
+  sec.addEventListener('change', () => { sec._snapped = false; });
+  sec.addEventListener('click', async e => {
+    const pi = curPage, pg = project.pages[pi];
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.dataset.page !== undefined) { setPage(Number(t.dataset.page)); return; }
+    if (t.dataset.zoom) { if (t.dataset.zoom === 'fit') setZoom(1); else zoomStep(t.dataset.zoom === 'in' ? 1 : -1); return; }
+    if (t.dataset.hist) { t.dataset.hist === 'undo' ? undo() : redo(); return; }
+    if (t.id === 'btn-page-tools') { const on = $('#ws').classList.contains('show-tools') && ($('#ws').classList.contains('sheet-open') || isDesk()); if (on) closeSheet(); else openSheet(true); return; }
+    if (t.id === 'insp-close') { if (sel) selectOv(curPage, null); closeSheet(); return; }
+    if (!pg) return;
+    const selp = t.dataset.selp, pact = t.dataset.pact;
+    if (selp === 'del') { deleteSel(); return; }
     if (!pact) return;
-    if (pact === 'reset') { resetOverlays(pi); sel = null; saveProject(); refreshSelBox(pi); drawCanvas(pi); }
-    else if (pact === 'jpg') { if (isWT(pg)) await exportSingleLong(); else await exportPageJpg(pi); }
-    else if (pact.startsWith('add-')) {
-      const b = pg.panels.length ? panelBox(pg, 0) : [100, 100, 700, 700];
-      const cv = document.getElementById('cv-' + pi), wrap = cv.parentElement;
-      const cx = Math.round(cv.width / 2);
-      let cy = Math.round(cv.height / 2);
-      if (isWT(pg)) cy = Math.round((wrap.scrollTop + wrap.clientHeight / 2) * (cv.height / cv.clientHeight));
-      let ov;
-      if (pact === 'add-bubble') ov = { id: uid(), type: 'bubble', text: '대사', speaker: '', size: 32, x: cx, y: cy, tx: cx, ty: cy + 140 };
-      else if (pact === 'add-sfx') ov = { id: uid(), type: 'sfx', text: '쾅', size: 90, x: cx, y: cy, rot: -6, font: project.sfxFont || '', strokeW: 10, fill: '#000', stroke: '#fff' };
-      else ov = { id: uid(), type: 'caption', text: '캡션', size: 26, x: isWT(pg) ? 40 : b[0] + 3, y: isWT(pg) ? cy : b[1] + 3 };
-      pg.overlays.push(ov); sel = { pi, id: ov.id }; startAnts(); saveProject(); refreshSelBox(pi); drawCanvas(pi);
+    if (pact === 'reset') {
+      if (!(await uiConfirm({ title: '말풍선 위치 초기화', message: '이 페이지의 말풍선, 효과음, 캡션을 처음 위치로 되돌릴까요? (실행 취소로 되돌릴 수 있어요)', okText: '초기화' }))) return;
+      snap(pi); resetOverlays(pi); sel = null; saveProject(); refreshSelBox(pi); drawCanvas(pi);
     }
+    else if (pact === 'jpg') { if (isWT(pg)) await exportSingleLong(); else await exportPageJpg(pi); }
+    else if (pact.startsWith('add-')) addOverlay(pact);
+  });
+  $('#sheet-back').addEventListener('click', closeSheet);
+  $('#queue').addEventListener('click', e => {
+    const r = e.target.closest('[data-retry]');
+    if (r) { const [pi, qi] = r.dataset.retry.split(':').map(Number); regenOne(pi, qi); return; }
+    const li = e.target.closest('[data-goto]'); if (!li) return;
+    setPage(Number(li.dataset.goto));
+    if (!isDesk()) $('#stage').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+  });
+  // 시트 손잡이를 아래로 끌면 닫힘
+  (() => {
+    const ins = $('#inspector'); let y0 = null;
+    ins.addEventListener('pointerdown', e => { if (e.target.closest('.sheet-handle, .insp-head') && !e.target.closest('button')) { y0 = e.clientY; ins.setPointerCapture(e.pointerId); } });
+    ins.addEventListener('pointermove', e => { if (y0 === null || isDesk()) return; const d = Math.max(0, e.clientY - y0); ins.style.transform = `translateY(${d}px)`; });
+    const up = e => { if (y0 === null) return; const d = e.clientY - y0; y0 = null; ins.style.transform = ''; if (d > 70) { if (sel) selectOv(curPage, null); closeSheet(); } };
+    ins.addEventListener('pointerup', up); ins.addEventListener('pointercancel', up);
+  })();
+  // Ctrl+휠 확대 (데스크톱)
+  $('#stage').addEventListener('wheel', e => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    const r = $('#stage').getBoundingClientRect();
+    setZoom(zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12), { x: e.clientX - r.left, y: e.clientY - r.top });
+  }, { passive: false });
+  // 두 손가락 확대 (작업대 안)
+  (() => {
+    const st = $('#stage'); let pinch = null;
+    const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    st.addEventListener('touchstart', e => { if (e.touches.length === 2) { pinch = { d: dist(e.touches), z: zoom }; } }, { passive: true });
+    st.addEventListener('touchmove', e => {
+      if (!pinch || e.touches.length !== 2) return;
+      e.preventDefault();
+      const r = st.getBoundingClientRect();
+      setZoom(pinch.z * dist(e.touches) / pinch.d, { x: (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, y: (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top });
+    }, { passive: false });
+    st.addEventListener('touchend', e => { if (e.touches.length < 2) pinch = null; });
+  })();
+  window.addEventListener('resize', debounce(() => { if (curTab === 'generate') applyZoom(); if (isDesk()) { $('#ws').classList.remove('sheet-open'); $('#sheet-back').hidden = true; } }, 120));
+  // 단축키
+  document.addEventListener('keydown', e => {
+    if (curTab !== 'generate' || document.body.classList.contains('modal-open')) return;
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement && document.activeElement.tagName);
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && !typing && (e.key === 'z' || e.key === 'Z')) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+    if (mod && !typing && (e.key === 'y' || e.key === 'Y')) { e.preventDefault(); redo(); return; }
+    if (mod && (e.key === '=' || e.key === '+')) { e.preventDefault(); zoomStep(1); return; }
+    if (mod && e.key === '-') { e.preventDefault(); zoomStep(-1); return; }
+    if (mod && e.key === '0') { e.preventDefault(); setZoom(1); return; }
+    if (typing) return;
+    const ov = selOv(); if (!ov) return;
+    if (e.key === 'Escape') { selectOv(curPage, null); closeSheet(); return; }
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSel(); return; }
+    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d) return;
+    e.preventDefault();
+    if (!e.repeat) snap(curPage);
+    const n = e.shiftKey ? 10 : 1;
+    ov.x += d[0] * n; ov.y += d[1] * n; if (ov.type === 'bubble') { ov.tx += d[0] * n; ov.ty += d[1] * n; }
+    saveProject(); drawCanvas(curPage);
   });
 }
 
+/* 생성 대기열 목록 */
+function renderQueue() {
+  const box = $('#queue'); if (!box) return;
+  const items = [];
+  project.pages.forEach((pg, pi) => pg.panels.forEach((p, qi) => items.push({ pg, pi, p, qi })));
+  const done = items.filter(i => imgCache.has(i.p.id)).length;
+  $('#queue-sum').textContent = items.length ? `${done}/${items.length} 완료` : '';
+  $('#queue-wrap').hidden = !items.length;
+  box.innerHTML = items.map(({ pg, pi, p, qi }) => {
+    const im = imgCache.get(p.id), g = genState.get(p.id);
+    const [cls, txt] = g === 'run' ? ['run', '생성 중'] : g === 'fail' ? ['err', '실패'] : im ? ['ok', '완료'] : ['', '대기'];
+    return `<li data-goto="${pi}" class="${g === 'run' ? 'cur' : ''}"><span class="q-th">${im ? `<img src="${im.url}" alt="">` : ''}</span>
+      <span class="q-name">${isWT(pg) ? '' : (pi + 1) + 'p '}${qi + 1}컷 ${esc(p.shot || '')}</span>
+      <span class="q-right"><span class="tag ${cls}">${txt}</span>${g === 'fail' ? `<button type="button" class="btn sm" data-retry="${pi}:${qi}">다시</button>` : ''}</span></li>`;
+  }).join('');
+}
 /* ===== 내보내기 ===== */
 async function renderPageCanvas(pi) {
   const pg = project.pages[pi];
@@ -1758,7 +1988,7 @@ async function loadDemo(kind) {
     ];
     pages.push({ layout: 'webtoon', width: 800, panels: src, overlays: [] });
   }
-  project = newProject(); project.pages = pages; project.pageCount = 2;
+  project = newProject(); project.pages = pages; undoStack.length = 0; redoStack.length = 0; curPage = 0; zoom = 1; sel = null; genState.clear(); project.pageCount = 2;
   project.format = wtDemo ? 'webtoon' : 'page'; project.panelCount = 10;
   $('#in-format').value = project.format; $('#in-wwidth').value = project.webtoonW; $('#in-panels').value = project.panelCount; $('#in-pages').value = project.pageCount; $('#ex-slice').value = String(project.sliceH); applyFormatUI();
   project.script = wtDemo ? '(웹툰 데모) #1 관도 옆 마을 주막 / 신시' : '(데모) #1 관도 옆 마을 주막 / 신시';
@@ -1772,19 +2002,102 @@ async function loadDemo(kind) {
   $('#demo-flag') && ($('#demo-flag').checked = true);
 }
 function ensureDemoToggle() {
-  const wrap = $('#btn-demo').parentElement;
   const lab = document.createElement('label');
-  lab.className = 'chip';
-  lab.innerHTML = '<input type="checkbox" id="demo-flag"> 데모 이미지 사용 (API 호출 안 함)';
-  wrap.insertBefore(lab, $('#btn-clear-all'));
+  lab.className = 'switch';
+  lab.innerHTML = '<input type="checkbox" id="demo-flag"><span class="sw" aria-hidden="true"></span><span>데모 이미지 사용 (API를 부르지 않아요)</span>';
+  $('#demo-row').after(lab);
   const cb = $('#demo-flag'); cb.checked = !!settings.demo;
-  cb.addEventListener('change', () => { settings.demo = cb.checked; saveSettings(); });
+  cb.addEventListener('change', () => { settings.demo = cb.checked; saveSettings(); updateStatus(); });
+}
+
+/* ===== 셸: 설정 항목 내비, 상태 표시, 보조 동작 ===== */
+function bindShell() {
+  // 설정 항목 내비 (데스크톱에서는 한 항목씩, 폰에서는 접이식)
+  const groups = $$('.set-body > .group'), nav = $('#set-nav');
+  const LS_SETG = 'naiComic.setGroup.v1';
+  nav.innerHTML = groups.map(g => `<button type="button" data-setg="${g.dataset.g}"><span>${esc($('.g-title', g).textContent)}</span><span class="tag" data-setchip="${g.dataset.g}" hidden></span></button>`).join('');
+  const showGroup = id => {
+    groups.forEach(g => { const on = g.dataset.g === id; g.classList.toggle('is-current', on); if (on && isDesk() && g.tagName === 'DETAILS') g.open = true; });
+    $$('[data-setg]', nav).forEach(b => b.setAttribute('aria-current', b.dataset.setg === id ? 'true' : 'false'));
+    try { localStorage.setItem(LS_SETG, id); } catch (e) { /* ignore */ }
+  };
+  nav.addEventListener('click', e => { const b = e.target.closest('[data-setg]'); if (b) { showGroup(b.dataset.setg); window.scrollTo(0, 0); } });
+  let g0 = null; try { g0 = localStorage.getItem(LS_SETG); } catch (e) { /* ignore */ }
+  showGroup(groups.some(g => g.dataset.g === g0) ? g0 : 'start');
+  // 폰: 키가 없으면 NovelAI 항목을 펼쳐 둔다
+  if (!settings.naiKey) { const n = $('.group[data-g=nai]'); if (n) n.open = true; }
+  // 키 보기/숨기기
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-reveal]'); if (!b) return;
+    const inp = document.getElementById(b.dataset.reveal); if (!inp) return;
+    const show = inp.type === 'password'; inp.type = show ? 'text' : 'password';
+    b.setAttribute('aria-label', show ? '키 숨기기' : '키 보기'); b.classList.toggle('on', show);
+  });
+  // 다른 탭으로 이동 버튼
+  document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) showTab(b.dataset.go, { scroll: true }); });
+  // 형식 세그먼트 <-> select
+  const fmt = $('#in-format');
+  const syncSeg = () => $$('[data-fmt]').forEach(b => b.setAttribute('aria-checked', b.dataset.fmt === fmt.value ? 'true' : 'false'));
+  $$('[data-fmt]').forEach(b => b.addEventListener('click', () => { if (fmt.value === b.dataset.fmt) return; fmt.value = b.dataset.fmt; fmt.dispatchEvent(new Event('change')); syncSeg(); }));
+  fmt.addEventListener('change', syncSeg); syncSeg();
+  // 대본 글자 수
+  const sc = $('#in-script'), cnt = () => { $('#script-count').textContent = sc.value ? `${sc.value.length.toLocaleString()}자` : ''; };
+  sc.addEventListener('input', cnt); cnt();
+  // 폰 키보드가 올라오면 하단 탭/버튼 숨김
+  if (window.visualViewport) {
+    const vv = window.visualViewport;
+    const onVV = () => document.body.classList.toggle('kb-open', window.innerHeight - vv.height > 140 && /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || ''));
+    vv.addEventListener('resize', onVV); document.addEventListener('focusout', () => setTimeout(onVV, 50));
+  }
+  if (isDesk()) $('#queue-wrap').open = true;
+  updateStatus();
+}
+let statusQueued = 0;
+function updateStatusSoon() { if (statusQueued) return; statusQueued = requestAnimationFrame(() => { statusQueued = 0; updateStatus(); }); }
+function updateStatus() {
+  const llm = settings.llm[settings.llmProvider] || {};
+  const nai = !!settings.naiKey, ai = !!llm.key, synced = !!syncCreds;
+  const tag = (ok, a, b, warn) => `<span class="tag ${ok ? 'ok' : warn ? 'warn' : ''}">${ok ? a : b}</span>`;
+  const set = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
+  set('chip-nai', tag(nai, '설정됨', '키 없음', true));
+  set('chip-llm', tag(ai, '설정됨', '키 없음', true));
+  set('chip-chars', settings.chars.length ? `<span class="tag">${settings.chars.length}명</span>` : '');
+  set('chip-sync', tag(synced, '연결됨', '꺼짐'));
+  $$('[data-setchip]').forEach(t => {
+    const g = t.dataset.setchip;
+    const v = g === 'nai' ? (nai ? null : '필요') : g === 'llm' ? (ai ? null : '필요') : null;
+    t.hidden = !v; if (v) { t.textContent = v; t.className = 'tag warn'; }
+  });
+  set('rail-status', `<div class="rs"><span>NovelAI</span>${tag(nai, '준비됨', '키 없음', true)}</div><div class="rs"><span>AI 모델</span>${tag(ai, '준비됨', '키 없음', true)}</div><div class="rs"><span>동기화</span>${tag(synced, '연결됨', '꺼짐')}</div>${settings.demo ? '<div class="rs"><span>모드</span><span class="tag run">데모</span></div>' : ''}`);
+  set('top-status', settings.demo ? '<span class="tag run">데모</span>' : (!nai ? '<span class="tag warn">키 없음</span>' : ''));
+  // 시작하기 단계
+  const st = panelStats();
+  const ob = (k, done) => { const li = document.querySelector(`[data-ob=${k}]`); if (li) li.classList.toggle('done', done); };
+  ob('key', nai && ai); ob('script', st.total > 0); ob('gen', st.total > 0 && !st.missing);
+  const ks = document.querySelector('[data-ob=key] .ob-state'); if (ks) ks.innerHTML = tag(nai && ai, '완료', nai || ai ? '일부만' : '필요', true);
+}
+async function renderExportPreview() {
+  const box = $('#ex-preview'); if (!box) return;
+  const st = panelStats();
+  $('#ex-count').textContent = st.total ? (isWT(project.pages[0]) ? '웹툰 1개' : `${st.pages}페이지`) : '';
+  if (!project.pages.length) { box.innerHTML = emptyHtml('compose', '아직 내보낼 페이지가 없어요.', 'input', '콘티 입력으로'); return; }
+  box.innerHTML = project.pages.map((pg, i) => `<figure><div class="ex-img ${isWT(pg) ? 'wt' : ''}" id="exp-${i}"></div><figcaption>${isWT(pg) ? '웹툰 스트립' : 'p' + pad2(i + 1) + '.jpg'}</figcaption></figure>`).join('');
+  for (let i = 0; i < project.pages.length; i++) {
+    const pg = project.pages[i], geo = pageGeom(pg);
+    const k = Math.min(1, 600 / geo.W), c = document.createElement('canvas');
+    c.width = Math.round(geo.W * k); c.height = Math.round(Math.min(geo.H, isWT(pg) ? geo.W * 3 : geo.H) * k);
+    const full = document.createElement('canvas'); full.width = geo.W; full.height = geo.H;
+    drawPage(full.getContext('2d'), i, false);
+    c.getContext('2d').drawImage(full, 0, 0, geo.W, c.height / k, 0, 0, c.width, c.height);
+    const slot = document.getElementById('exp-' + i); if (slot) slot.appendChild(c);
+    await new Promise(r => setTimeout(r, 0));
+  }
 }
 
 /* ===== 초기화 ===== */
 async function init() {
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* ignore */ }
-  bindSettings(); bindCharEvents(); ensureDemoToggle(); bindInput(); bindStory(); bindCompose();
+  bindSettings(); bindCharEvents(); ensureDemoToggle(); bindInput(); bindStory(); bindCompose(); bindShell();
   refreshSpeakers();
   $('#btn-gen').addEventListener('click', () => runQueue(false));
   $('#btn-gen-all').addEventListener('click', async () => { if (await uiConfirm({ title: '전체 다시 생성', message: '이미 생성된 컷도 모두 다시 생성합니다 (Anlas 소모). 계속할까요?', okText: '다시 생성', danger: true })) runQueue(true); });
@@ -1839,8 +2152,11 @@ function showTab(tab, opts = {}) {
     if (anim) secs.filter(x => !x.hidden).forEach(x => { x.classList.add('tab-in'); setTimeout(() => x.classList.remove('tab-in'), 260); });
     if (changed || opts.scroll) window.scrollTo(0, 0);
     setBarHidden(false);
-    if (tab === 'generate') { drawAll(); startAnts(); }   // 숨겨져 있던 캔버스를 다시 그린다
-    if (tab === 'export') updateExportSummary();
+    if (tab === 'generate') { applyZoom(); drawAll(); startAnts(); renderQueue(); }
+    else closeSheet();
+    const tt = $('#top-title'); if (tt) tt.textContent = { settings: '설정', input: '콘티 입력', edit: '컷 편집', generate: '생성·배치', export: '내보내기' }[tab];
+    updateStatus();   // 숨겨져 있던 캔버스를 다시 그린다
+    if (tab === 'export') { updateExportSummary(); renderExportPreview(); }
     if (tab === 'edit') project.pages.forEach(pg => pg.panels.forEach(p => updateThumb(p.id)));
     updateBadges();
     if (anim) riseCards();
@@ -1859,6 +2175,7 @@ function updateBadges() {
   if (badgeQueued) return; badgeQueued = true;
   requestAnimationFrame(() => {
     badgeQueued = false;
+    updateStatus();
     const st = panelStats(), b = $('#tab-generate .tab-badge'); if (!b) return;
     const n = st.total ? st.missing : 0;
     b.hidden = !n; b.textContent = n > 99 ? '99+' : String(n);

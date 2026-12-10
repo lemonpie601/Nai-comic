@@ -2,11 +2,12 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>콘티툰 - 콘티를 만화 페이지로</title>
+<meta name="description" content="콘티 대본을 컷으로 나누고 NovelAI로 컷 이미지를 만들어 페이지 만화나 세로 웹툰으로 배치하는 도구">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#d9dcf7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#171a30" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#dfe2fb" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#15182e" media="(prefers-color-scheme: dark)">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-kr/400.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-kr/900.css">
@@ -15,9 +16,35 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 </head>
 <body>
-<header class="top">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+    <symbol id="i-input" viewBox="0 0 24 24"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="9" rx="2"/><rect x="14" y="4" width="6" height="5" rx="2"/><rect x="14" y="12" width="6" height="8" rx="2"/><rect x="4" y="16" width="7" height="4" rx="2"/></symbol>
+    <symbol id="i-generate" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 3.5 3 3-2.5 4.5 4"/></symbol>
+    <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/></symbol>
+    <symbol id="i-bubble" viewBox="0 0 24 24"><path d="M5 6.5C5 5.1 6.1 4 7.5 4h9C17.9 4 19 5.1 19 6.5v6c0 1.4-1.1 2.5-2.5 2.5H12l-4 4v-4h-.5C6.1 15 5 13.9 5 12.5z"/></symbol>
+    <symbol id="i-sfx" viewBox="0 0 24 24"><path d="m13 3-7 10h5l-1 8 7-10h-5z"/></symbol>
+    <symbol id="i-caption" viewBox="0 0 24 24"><rect x="3.5" y="6" width="17" height="12" rx="2.5"/><path d="M7 10.5h10M7 13.5h6"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7 5 11l4 4"/><path d="M5 11h9a5 5 0 0 1 0 10h-2"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 7 4 4-4 4"/><path d="M19 11h-9a5 5 0 0 0 0 10h2"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></symbol>
+    <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="18" cy="12" r="1.4"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.5v13l10.5-6.5z"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19 8a7.5 7.5 0 1 0 1 5"/><path d="M19.5 3.5V8H15"/></symbol>
+  </defs>
+</svg>
+
+<aside class="rail" aria-label="앱 메뉴">
   <a class="brand" href="#settings" aria-label="콘티툰 처음으로">
-    <svg class="logo" viewBox="0 0 40 40" width="40" height="40" aria-hidden="true">
+    <svg class="logo" viewBox="0 0 40 40" aria-hidden="true">
       <rect x="2" y="2" width="36" height="36" rx="11" fill="var(--acc)"/>
       <rect x="8" y="8" width="10" height="13" rx="3" fill="#fff"/>
       <rect x="21" y="8" width="11" height="6" rx="2.5" fill="#fff" opacity=".7"/>
@@ -27,58 +54,77 @@
     <span class="brand-name">콘티툰</span>
   </a>
   <nav class="steps" id="step-nav" role="tablist" aria-label="작업 단계">
-    <button type="button" role="tab" id="tab-settings" data-tab="settings" data-step="1" aria-selected="false" aria-controls="sec-settings" tabindex="-1"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></span><span class="num">1</span><span class="lbl"><span class="full">설정</span><span class="short">설정</span></span><span class="tab-badge" hidden></span></button>
-    <button type="button" role="tab" id="tab-input" data-tab="input" data-step="2" aria-selected="false" aria-controls="sec-input" tabindex="-1"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg></span><span class="num">2</span><span class="lbl"><span class="full">콘티 입력</span><span class="short">입력</span></span><span class="tab-badge" hidden></span></button>
-    <button type="button" role="tab" id="tab-edit" data-tab="edit" data-step="3" aria-selected="false" aria-controls="sec-story" tabindex="-1"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="9" rx="2"/><rect x="14" y="4" width="6" height="5" rx="2"/><rect x="14" y="12" width="6" height="8" rx="2"/><rect x="4" y="16" width="7" height="4" rx="2"/></svg></span><span class="num">3</span><span class="lbl"><span class="full">컷 편집</span><span class="short">편집</span></span><span class="tab-badge" hidden></span></button>
-    <button type="button" role="tab" id="tab-generate" data-tab="generate" data-step="4" aria-selected="false" aria-controls="sec-gen sec-compose" tabindex="-1"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 3.5 3 3-2.5 4.5 4"/></svg></span><span class="num">4</span><span class="lbl"><span class="full">생성·배치</span><span class="short">생성</span></span><span class="tab-badge" hidden></span></button>
-    <button type="button" role="tab" id="tab-export" data-tab="export" data-step="5" aria-selected="false" aria-controls="sec-export" tabindex="-1"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/></svg></span><span class="num">5</span><span class="lbl"><span class="full">내보내기</span><span class="short">내보내기</span></span><span class="tab-badge" hidden></span></button>
+    <button type="button" role="tab" id="tab-settings" data-tab="settings" aria-selected="false" aria-controls="sec-settings" tabindex="-1" title="설정"><svg class="ic" aria-hidden="true"><use href="#i-settings"/></svg><span class="lbl">설정</span><span class="tab-badge" hidden></span></button>
+    <button type="button" role="tab" id="tab-input" data-tab="input" aria-selected="false" aria-controls="sec-input" tabindex="-1" title="콘티 입력"><svg class="ic" aria-hidden="true"><use href="#i-input"/></svg><span class="lbl">입력</span><span class="tab-badge" hidden></span></button>
+    <button type="button" role="tab" id="tab-edit" data-tab="edit" aria-selected="false" aria-controls="sec-story" tabindex="-1" title="컷 편집"><svg class="ic" aria-hidden="true"><use href="#i-edit"/></svg><span class="lbl">컷 편집</span><span class="tab-badge" hidden></span></button>
+    <button type="button" role="tab" id="tab-generate" data-tab="generate" aria-selected="false" aria-controls="sec-compose" tabindex="-1" title="생성·배치"><svg class="ic" aria-hidden="true"><use href="#i-generate"/></svg><span class="lbl">생성·배치</span><span class="tab-badge" hidden></span></button>
+    <button type="button" role="tab" id="tab-export" data-tab="export" aria-selected="false" aria-controls="sec-export" tabindex="-1" title="내보내기"><svg class="ic" aria-hidden="true"><use href="#i-export"/></svg><span class="lbl">내보내기</span><span class="tab-badge" hidden></span></button>
   </nav>
+  <div class="rail-status" id="rail-status" aria-live="polite"></div>
+</aside>
+
+<header class="top">
+  <span class="top-logo" aria-hidden="true"><svg viewBox="0 0 40 40"><rect x="2" y="2" width="36" height="36" rx="11" fill="var(--acc)"/><rect x="8" y="8" width="10" height="13" rx="3" fill="#fff"/><path d="M21 17.5c0-1.9 1.5-3.5 3.5-3.5h4c2 0 3.5 1.6 3.5 3.5v3c0 1.9-1.5 3.5-3.5 3.5H27l-3.2 3v-3.1c-1.6-.5-2.8-1.9-2.8-3.4z" fill="#fff"/></svg></span>
+  <h1 class="top-title" id="top-title">설정</h1>
+  <div class="top-status" id="top-status"></div>
 </header>
 
-<main>
-<section id="sec-settings" data-step="1" data-tab="settings" role="tabpanel" aria-labelledby="tab-settings">
-  <details id="settings-details" class="sec-details">
-    <summary>
-      <span class="badge">1</span>
-      <span class="sec-title"><span class="h2">설정</span><span class="help">API 키와 기본 프롬프트를 한 번만 정해 두세요.</span></span>
-    </summary>
-    <div class="sec-body">
-    <p class="note callout">모든 설정과 API 키는 이 브라우저의 localStorage에만 저장됩니다. 같은 브라우저를 쓰는 다른 사람은 키를 볼 수 있으니 공용 기기에서는 사용 후 "모두 지우기"를 누르세요.</p>
-    <div class="row-btns">
-      <button type="button" id="btn-demo">데모 모드</button>
-      <button type="button" id="btn-demo-wt">웹툰 데모</button>
-      <button type="button" id="btn-clear-all" class="danger">모두 지우기</button>
+<main id="main">
+
+<!-- 1. 설정 -->
+<section id="sec-settings" data-tab="settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
+  <div class="screen-head">
+    <div><h2>설정</h2><p class="help">API 키와 기본 프롬프트를 한 번만 정해 두세요.</p></div>
+  </div>
+  <div id="settings-details" class="settings-layout">
+    <nav class="set-nav" id="set-nav" aria-label="설정 항목"></nav>
+    <div class="set-body">
+
+    <div class="group group-start" data-g="start">
+      <div class="g-head"><span class="g-title">시작하기</span><span class="g-help">세 단계면 첫 컷이 나와요</span></div>
+      <div class="group-body">
+        <ol class="onboard" id="onboard">
+          <li data-ob="key"><span class="ob-num">1</span><div><b>키 넣기</b><span>아래 NovelAI와 AI 모델 칸에 키를 넣어요.</span></div><span class="ob-state"></span></li>
+          <li data-ob="script"><span class="ob-num">2</span><div><b>콘티 넣기</b><span>대본을 붙여넣고 컷으로 나눠요.</span></div><button type="button" class="btn ghost sm" data-go="input">열기</button></li>
+          <li data-ob="gen"><span class="ob-num">3</span><div><b>생성하고 배치하기</b><span>컷 이미지를 뽑고 말풍선을 놓아요.</span></div><button type="button" class="btn ghost sm" data-go="generate">열기</button></li>
+        </ol>
+        <div class="row-btns" id="demo-row">
+          <button type="button" id="btn-demo" class="btn">데모로 둘러보기</button>
+          <button type="button" id="btn-demo-wt" class="btn">웹툰 데모</button>
+        </div>
+        <p class="note">키와 설정은 이 브라우저에만 저장돼요. 공용 기기에서는 사용 후 "백업·초기화"에서 모두 지우세요.</p>
+      </div>
     </div>
 
-    <details class="group" open>
-      <summary><span class="g-title">NovelAI</span><span class="g-help">이미지 생성 키와 샘플링 값</span></summary>
+    <details class="group" data-g="nai">
+      <summary><span class="g-title">NovelAI</span><span class="g-help">이미지 생성 키와 샘플링 값</span><span class="g-chip" id="chip-nai"></span></summary>
       <div class="group-body">
+      <div class="field secret"><label for="s-naiKey">API 키 (Persistent API Token)</label><div class="field-row"><input type="password" id="s-naiKey" autocomplete="off" spellcheck="false" placeholder="pst-..."><button type="button" class="icon-btn" data-reveal="s-naiKey" aria-label="키 보기"><svg aria-hidden="true"><use href="#i-eye"/></svg></button></div></div>
       <div class="grid2">
-        <label>API 키 (Persistent API Token)<input type="password" id="s-naiKey" autocomplete="off" placeholder="pst-..."></label>
-        <label>모델<input type="text" id="s-naiModel" list="dl-model"></label>
+        <label>모델<input type="text" id="s-naiModel" list="dl-model" spellcheck="false"></label>
         <datalist id="dl-model"><option value="nai-diffusion-5-full"><option value="nai-diffusion-4-5-full"><option value="nai-diffusion-4-full"></datalist>
         <label>호출 방식
           <select id="s-naiMode"><option value="proxy">프록시(/api/nai)</option><option value="direct">직접 호출</option></select>
         </label>
-        <label>스텝<input type="number" id="s-steps" min="1" max="50"></label>
-        <label>스케일(CFG)<input type="number" id="s-scale" step="0.1" min="0" max="20"></label>
-        <label>샘플러<input type="text" id="s-sampler" list="dl-sampler"></label>
+        <label>스텝<input type="number" id="s-steps" min="1" max="50" inputmode="numeric"></label>
+        <label>스케일(CFG)<input type="number" id="s-scale" step="0.1" min="0" max="20" inputmode="decimal"></label>
+        <label class="span2">샘플러<input type="text" id="s-sampler" list="dl-sampler" spellcheck="false"></label>
         <datalist id="dl-sampler"><option value="k_euler_ancestral"><option value="k_euler"><option value="k_dpmpp_2s_ancestral"><option value="k_dpmpp_2m"><option value="k_dpmpp_sde"></datalist>
       </div>
+      <div class="sub-title">요청 간격 (무작위)</div>
       <div class="grid2">
-        <label>요청 간격 (초) 최소<input type="number" id="s-delayMin" min="1" max="120" step="0.5"></label>
-        <label>요청 간격 (초) 최대<input type="number" id="s-delayMax" min="1" max="120" step="0.5"></label>
+        <label>최소 (초)<input type="number" id="s-delayMin" min="1" max="120" step="0.5" inputmode="decimal"></label>
+        <label>최대 (초)<input type="number" id="s-delayMax" min="1" max="120" step="0.5" inputmode="decimal"></label>
       </div>
-      <p class="note">이미지 요청 사이에 최소~최대 사이의 무작위 시간(초)만큼 기다립니다. 최소 1초 이상, 최대는 최소 이상 120초 이하.</p>
+      <p class="note">컷 하나를 뽑은 뒤 최소~최대 사이에서 매번 무작위로 기다려요. 최소 1초, 최대 120초.</p>
       <p class="status" id="delay-status"></p>
-      <p class="note">직접 호출은 NovelAI 서버의 CORS 정책 때문에 브라우저에서 막힐 수 있습니다. 기본값은 프록시입니다.</p>
+      <p class="note">직접 호출은 브라우저 보안 정책(CORS) 때문에 막힐 수 있어요. 기본값은 프록시예요.</p>
       </div>
     </details>
 
-    <details class="group" open>
-      <summary><span class="g-title">AI 모델</span><span class="g-help">대본을 컷으로 나누는 LLM과 기본 프롬프트</span></summary>
+    <details class="group" data-g="llm">
+      <summary><span class="g-title">AI 모델</span><span class="g-help">대본을 컷으로 나누는 모델</span><span class="g-chip" id="chip-llm"></span></summary>
       <div class="group-body">
-      <div class="sub-title">대본 분석 LLM</div>
       <div class="grid2">
         <label>제공자
           <select id="s-llmProvider">
@@ -89,146 +135,230 @@
             <option value="custom">OpenAI 호환 (직접 입력)</option>
           </select>
         </label>
-        <label>API 키<input type="password" id="s-llmKey" autocomplete="off"></label>
-        <label>모델명<input type="text" id="s-llmModel"></label>
-        <label id="lbl-llmBase">Base URL<input type="text" id="s-llmBase" placeholder="https://example.com/v1"></label>
+        <label>모델명<input type="text" id="s-llmModel" spellcheck="false"></label>
       </div>
-      <div class="sub-title">기본 프롬프트</div>
-      <div id="sp-box" class="sp-box">
-        <label>스타일 프리셋<select id="sp-list"></select></label>
-        <div class="row-btns">
-          <button type="button" class="small" data-sp="save">현재 값으로 새 프리셋 저장</button>
-          <button type="button" class="small" data-sp="apply">불러오기</button>
-          <button type="button" class="small" data-sp="rename">이름 변경</button>
-          <button type="button" class="small danger" data-sp="delete">삭제</button>
-          <button type="button" class="small" data-sp="clear">초기화</button>
-        </div>
-        <p class="note status" id="sp-status"></p>
-      </div>
-      <label>스타일(긍정) 프롬프트<textarea id="s-style" rows="6"></textarea></label>
-      <label>네거티브 프롬프트<textarea id="s-neg" rows="6"></textarea></label>
+      <div class="field secret"><label for="s-llmKey">API 키</label><div class="field-row"><input type="password" id="s-llmKey" autocomplete="off" spellcheck="false"><button type="button" class="icon-btn" data-reveal="s-llmKey" aria-label="키 보기"><svg aria-hidden="true"><use href="#i-eye"/></svg></button></div></div>
+      <label id="lbl-llmBase">Base URL<input type="url" id="s-llmBase" placeholder="https://example.com/v1" spellcheck="false"></label>
       </div>
     </details>
 
-    <details class="group">
-      <summary><span class="g-title">캐릭터</span><span class="g-help">컷마다 고를 수 있는 외형 프리셋</span></summary>
+    <details class="group" data-g="style">
+      <summary><span class="g-title">스타일 프롬프트</span><span class="g-help">모든 컷에 붙는 화풍과 네거티브</span></summary>
+      <div class="group-body">
+      <div id="sp-box" class="sp-box">
+        <label>스타일 프리셋<select id="sp-list"></select></label>
+        <div class="seg-btns">
+          <button type="button" class="btn sm" data-sp="apply">적용</button>
+          <button type="button" class="btn sm" data-sp="save">새로 저장</button>
+          <button type="button" class="btn sm" data-sp="rename">이름 변경</button>
+          <button type="button" class="btn sm danger" data-sp="delete">삭제</button>
+        </div>
+        <p class="status" id="sp-status"></p>
+      </div>
+      <label>스타일(긍정) 프롬프트<textarea id="s-style" rows="6" spellcheck="false"></textarea></label>
+      <label>네거티브 프롬프트<textarea id="s-neg" rows="6" spellcheck="false"></textarea></label>
+      <div class="row-btns end"><button type="button" class="btn ghost sm" data-sp="clear">현재 프롬프트 비우기</button></div>
+      </div>
+    </details>
+
+    <details class="group" data-g="chars">
+      <summary><span class="g-title">캐릭터</span><span class="g-help">컷마다 고르는 외형 프리셋</span><span class="g-chip" id="chip-chars"></span></summary>
       <div class="group-body">
       <div id="char-list"></div>
       <div class="row-btns">
-        <button type="button" id="btn-add-char">캐릭터 추가</button>
-        <button type="button" id="btn-clear-chars" class="danger">초기화 (전체 삭제)</button>
+        <button type="button" id="btn-add-char" class="btn">캐릭터 추가</button>
+        <button type="button" id="btn-clear-chars" class="btn ghost danger-text">전체 삭제</button>
       </div>
       </div>
     </details>
 
-    <details class="group">
-      <summary><span class="g-title">내 폰트</span><span class="g-help">설치된 폰트, 폰트 파일 올리기</span></summary>
+    <details class="group" data-g="fonts">
+      <summary><span class="g-title">내 폰트</span><span class="g-help">설치된 폰트, 폰트 파일</span></summary>
       <div class="group-body">
-      <p class="note">효과음·말풍선·캡션 폰트 목록에 추가됩니다. 폰트 파일은 어디에도 업로드되지 않고 이 브라우저에만 저장됩니다.</p>
-      <label>내 PC에 설치된 폰트 이름 (예: Sandoll 격동고딕)<input type="text" id="myfont-name" autocomplete="off" spellcheck="false"></label>
-      <div class="row-btns"><button type="button" class="small" id="btn-myfont-check">확인</button><button type="button" class="small" id="btn-myfont-add">목록에 추가</button></div>
-      <p class="note">설치된 폰트는 그 폰트가 설치·활성화된 PC(예: 산돌구름 앱)에서만 보이고, 폰이나 다른 기기에서는 쓸 수 없습니다.</p>
-      <label>폰트 파일 올리기 (.ttf .otf .woff .woff2)<input type="file" id="myfont-file" accept=".ttf,.otf,.woff,.woff2"></label>
-      <p class="note status" id="myfont-status"></p>
+      <p class="note">효과음·말풍선·캡션 폰트 목록에 추가돼요. 폰트 파일은 이 브라우저에만 저장되고 어디에도 올라가지 않아요.</p>
+      <div class="field"><label for="myfont-name">PC에 설치된 폰트 이름</label><div class="field-row"><input type="text" id="myfont-name" autocomplete="off" spellcheck="false" placeholder="예: Sandoll 격동고딕"><button type="button" class="btn sm" id="btn-myfont-check">확인</button><button type="button" class="btn sm primary" id="btn-myfont-add">추가</button></div></div>
+      <p class="note">설치 폰트는 그 폰트가 켜져 있는 PC(예: 산돌구름 앱)에서만 보여요. 휴대폰에서는 파일 올리기를 쓰세요.</p>
+      <div class="file-pick"><input type="file" id="myfont-file" accept=".ttf,.otf,.woff,.woff2"><label for="myfont-file" class="btn">폰트 파일 올리기</label><span class="note">.ttf .otf .woff .woff2</span></div>
+      <p class="status" id="myfont-status"></p>
       <ul id="myfont-list" class="myfont-list"></ul>
       </div>
     </details>
 
-    <details class="group">
-      <summary><span class="g-title">클라우드 동기화</span><span class="g-help">암호화해서 서버에 보관</span></summary>
+    <details class="group" data-g="sync">
+      <summary><span class="g-title">클라우드 동기화</span><span class="g-help">키와 프리셋을 암호화해 보관</span><span class="g-chip" id="chip-sync"></span></summary>
       <div class="group-body">
-      <p class="note">아이디와 비밀번호로 설정(API 키, 프롬프트, 캐릭터)을 암호화해서 서버에 보관합니다. 서버에는 암호문만 저장되어, 비밀번호를 잊으면 아무도 되살릴 수 없습니다. 비밀번호는 이 브라우저에 저장하지 않습니다.</p>
+      <p class="note">아이디와 비밀번호로 설정(API 키, 프롬프트, 캐릭터)을 브라우저에서 암호화해 서버에 보관해요. 비밀번호를 잊으면 아무도 되살릴 수 없어요.</p>
       <div class="grid2">
         <label>아이디<input type="text" id="sy-id" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
         <label>비밀번호 (10자 이상)<input type="password" id="sy-pw" autocomplete="current-password"></label>
       </div>
-      <label class="chk"><input type="checkbox" id="sy-remember"> 이 브라우저에 아이디 기억</label>
-      <label class="chk"><input type="checkbox" id="sy-auto"> 설정이 바뀌면 자동으로 서버에 저장 (이번 접속 동안)</label>
+      <label class="switch"><input type="checkbox" id="sy-remember"><span class="sw" aria-hidden="true"></span><span>이 브라우저에 아이디 기억</span></label>
+      <label class="switch"><input type="checkbox" id="sy-auto"><span class="sw" aria-hidden="true"></span><span>설정이 바뀌면 자동 저장 (이번 접속 동안)</span></label>
       <div class="row-btns">
-        <button type="button" id="btn-sy-save">서버에 저장</button>
-        <button type="button" id="btn-sy-load">서버에서 불러오기</button>
-        <button type="button" id="btn-sy-del" class="danger">서버 보관본 삭제</button>
+        <button type="button" id="btn-sy-save" class="btn primary">서버에 저장</button>
+        <button type="button" id="btn-sy-load" class="btn">불러오기</button>
+        <button type="button" id="btn-sy-del" class="btn ghost danger-text">보관본 삭제</button>
       </div>
-      <p class="note status" id="sy-status"></p>
+      <p class="status" id="sy-status"></p>
       </div>
     </details>
 
-    <details class="group">
-      <summary><span class="g-title">백업</span><span class="g-help">파일로 내려받고 다른 기기에서 불러오기</span></summary>
+    <details class="group" data-g="backup">
+      <summary><span class="g-title">백업·초기화</span><span class="g-help">파일로 옮기기, 모두 지우기</span></summary>
       <div class="group-body">
-      <p class="note">브라우저 데이터가 지워지면 설정과 작업도 사라집니다. 파일로 백업해 두고, 다른 기기나 브라우저에서는 불러오기로 옮기세요. 키를 포함한 백업 파일은 남에게 보내지 마세요.</p>
-      <label class="chk"><input type="checkbox" id="bk-keys"> 백업에 API 키 포함</label>
-      <label class="chk"><input type="checkbox" id="bk-fonts"> 작업 백업에 폰트 파일 포함 (올린 폰트의 라이선스를 확인하세요)</label>
+      <p class="note">브라우저 데이터가 지워지면 작업도 사라져요. 파일로 백업하고 다른 기기에서 불러오세요. 키를 포함한 파일은 남에게 보내지 마세요.</p>
+      <label class="switch"><input type="checkbox" id="bk-keys"><span class="sw" aria-hidden="true"></span><span>백업에 API 키 포함</span></label>
+      <label class="switch"><input type="checkbox" id="bk-fonts"><span class="sw" aria-hidden="true"></span><span>작업 백업에 폰트 파일 포함</span></label>
       <div class="row-btns">
-        <button type="button" id="btn-bk-settings">설정 백업</button>
-        <button type="button" id="btn-bk-project">작업 백업 (이미지 포함)</button>
-        <button type="button" id="btn-bk-load">백업 불러오기</button>
+        <button type="button" id="btn-bk-settings" class="btn">설정 백업</button>
+        <button type="button" id="btn-bk-project" class="btn">작업 백업</button>
+        <button type="button" id="btn-bk-load" class="btn">불러오기</button>
         <input type="file" id="bk-file" accept=".json,application/json" hidden>
       </div>
-      <p class="note status" id="bk-status"></p>
+      <p class="status" id="bk-status"></p>
+      <div class="danger-zone">
+        <div><b>모두 지우기</b><span>설정, 키, 작업, 이미지를 이 브라우저에서 지워요.</span></div>
+        <button type="button" id="btn-clear-all" class="btn danger">모두 지우기</button>
+      </div>
       </div>
     </details>
     </div>
-  </details>
-</section>
-
-<section id="sec-input" data-step="2" data-tab="input" role="tabpanel" aria-labelledby="tab-input" hidden>
-  <div class="sec-head"><span class="badge">2</span><div class="sec-title"><h2>콘티 입력</h2><p class="help">대본을 붙여넣거나 파일로 올리면 컷으로 나눠 드려요.</p></div></div>
-  <textarea id="in-script" rows="10" placeholder="콘티 대본을 붙여넣거나 .txt / .docx 파일을 올리세요."></textarea>
-  <div class="grid2">
-    <label>파일 불러오기 (.txt, .docx)<input type="file" id="in-file" accept=".txt,.docx"></label>
-    <label>형식
-      <select id="in-format"><option value="page">페이지 만화</option><option value="webtoon">웹툰(세로 스크롤)</option></select>
-    </label>
-    <label class="fmt-page">목표 페이지 수<input type="number" id="in-pages" min="1" max="20" value="2"></label>
-    <label class="fmt-wt" hidden>캔버스 너비 (690~1080px)<input type="number" id="in-wwidth" min="690" max="1080" step="10" value="800"></label>
-    <label class="fmt-wt" hidden>목표 컷 수<input type="number" id="in-panels" min="1" max="60" value="12"></label>
-    <label>몇 번 장면까지 (선택)<input type="text" id="in-range" placeholder="예: #1 ~ #2 / 1번 장면만"></label>
-  </div>
-  <label>추가 지시 (선택)<textarea id="in-extra" rows="3" placeholder="예: 1페이지는 인물 소개 위주로, 2페이지 첫 컷은 큰 컷으로."></textarea></label>
-  <div class="row-btns">
-    <button type="button" id="btn-split" class="primary">컷 나누기</button>
-    <span id="split-status" class="status"></span>
   </div>
 </section>
 
-<section id="sec-story" data-step="3" data-tab="edit" role="tabpanel" aria-labelledby="tab-edit" hidden>
-  <div class="sec-head"><span class="badge">3</span><div class="sec-title"><h2>컷 편집</h2><p class="help">컷마다 샷, 등장 캐릭터, 프롬프트, 대사를 고칠 수 있어요.</p></div></div>
+<!-- 2. 콘티 입력 -->
+<section id="sec-input" data-tab="input" role="tabpanel" aria-labelledby="tab-input" hidden>
+  <div class="screen-head">
+    <div><h2>콘티 입력</h2><p class="help">대본을 붙여넣거나 파일로 올리면 AI가 컷으로 나눠요.</p></div>
+  </div>
+  <div class="input-layout">
+    <div class="card script-card">
+      <div class="card-head"><span class="card-title">대본</span><span class="count" id="script-count"></span></div>
+      <textarea id="in-script" rows="14" placeholder="콘티 대본을 붙여넣으세요."></textarea>
+      <div class="file-pick"><input type="file" id="in-file" accept=".txt,.docx"><label for="in-file" class="btn sm">.txt / .docx 불러오기</label></div>
+    </div>
+    <div class="card opt-card">
+      <div class="card-head"><span class="card-title">옵션</span></div>
+      <div class="seg" role="radiogroup" aria-label="형식">
+        <select id="in-format" class="sr-select" aria-label="형식"><option value="page">페이지 만화</option><option value="webtoon">웹툰(세로 스크롤)</option></select>
+        <button type="button" role="radio" data-fmt="page">페이지 만화</button>
+        <button type="button" role="radio" data-fmt="webtoon">세로 웹툰</button>
+      </div>
+      <div class="grid2">
+        <label class="fmt-page">목표 페이지 수<input type="number" id="in-pages" min="1" max="20" value="2" inputmode="numeric"></label>
+        <label class="fmt-wt" hidden>캔버스 너비 (px)<input type="number" id="in-wwidth" min="690" max="1080" step="10" value="800" inputmode="numeric"></label>
+        <label class="fmt-wt" hidden>목표 컷 수<input type="number" id="in-panels" min="1" max="60" value="12" inputmode="numeric"></label>
+        <label class="span2">범위 (선택)<input type="text" id="in-range" placeholder="예: #1 ~ #2"></label>
+      </div>
+      <label>추가 지시 (선택)<textarea id="in-extra" rows="4" placeholder="예: 첫 페이지는 인물 소개 위주로."></textarea></label>
+      <p id="split-status" class="status"></p>
+    </div>
+  </div>
+  <div class="actionbar">
+    <button type="button" id="btn-split" class="btn primary lg">컷 나누기</button>
+  </div>
+</section>
+
+<!-- 3. 컷 편집 -->
+<section id="sec-story" data-tab="edit" role="tabpanel" aria-labelledby="tab-edit" hidden>
+  <div class="screen-head">
+    <div><h2>컷 편집</h2><p class="help">컷을 눌러 샷, 캐릭터, 프롬프트, 대사를 고쳐요.</p></div>
+    <div class="head-actions"><button type="button" class="btn sm ghost" id="btn-expand-all">모두 펼치기</button></div>
+  </div>
   <div id="story"></div>
 </section>
 
-<section id="sec-gen" data-step="4" data-tab="generate" role="tabpanel" aria-labelledby="tab-generate" hidden>
-  <div class="sec-head"><span class="badge">4</span><div class="sec-title"><h2>이미지 생성</h2><p class="help">없는 컷만 만들거나 전체를 다시 뽑을 수 있어요.</p></div></div>
-  <div class="gen-tray">
-    <div class="toolbar">
-      <button type="button" id="btn-gen" class="primary">이미지 생성 (없는 컷만)</button>
-      <button type="button" id="btn-gen-all">전체 다시</button>
-      <button type="button" id="btn-stop" disabled>중지</button>
-    </div>
-    <div class="progress" role="progressbar" aria-label="생성 진행률"><div id="progress-bar"></div></div>
-    <div id="gen-status" class="status">대기 중</div>
+<!-- 4. 생성·배치 -->
+<section id="sec-compose" data-tab="generate" role="tabpanel" aria-labelledby="tab-generate" hidden>
+  <div class="screen-head">
+    <div><h2>생성·배치</h2><p class="help">컷 이미지를 뽑고 말풍선과 효과음을 올려요.</p></div>
   </div>
+  <div class="ws" id="ws" data-pi="0">
+    <aside class="ws-left">
+      <div class="card gen-card" id="sec-gen">
+        <div class="gen-top">
+          <div class="gen-text"><span class="card-title">이미지 생성</span><span id="gen-status" class="status" role="status">대기 중</span></div>
+          <button type="button" id="btn-gen-all" class="icon-btn" aria-label="전체 다시 생성" title="전체 다시 생성"><svg aria-hidden="true"><use href="#i-refresh"/></svg></button>
+        </div>
+        <div class="progress" role="progressbar" aria-label="생성 진행률"><div id="progress-bar"></div></div>
+        <div class="gen-btns">
+          <button type="button" id="btn-gen" class="btn primary"><svg class="bi" aria-hidden="true"><use href="#i-play"/></svg><span>없는 컷 생성</span></button>
+          <button type="button" id="btn-stop" class="btn" disabled><svg class="bi" aria-hidden="true"><use href="#i-stop"/></svg><span>중지</span></button>
+        </div>
+        <details class="queue-wrap" id="queue-wrap">
+          <summary><span>컷 목록</span><span class="q-sum" id="queue-sum"></span></summary>
+          <ol class="queue" id="queue"></ol>
+        </details>
+      </div>
+    </aside>
+
+    <div class="ws-center">
+      <div class="stage-bar">
+        <div class="page-chips" id="page-chips" role="tablist" aria-label="페이지"></div>
+        <div class="zoom" role="group" aria-label="확대">
+          <button type="button" class="icon-btn" data-zoom="out" aria-label="축소" title="축소 (Ctrl -)"><svg aria-hidden="true"><use href="#i-minus"/></svg></button>
+          <button type="button" class="zoom-val" data-zoom="fit" id="zoom-val" title="화면에 맞춤 (Ctrl 0)">맞춤</button>
+          <button type="button" class="icon-btn" data-zoom="in" aria-label="확대" title="확대 (Ctrl +)"><svg aria-hidden="true"><use href="#i-plus"/></svg></button>
+        </div>
+      </div>
+      <div class="stage" id="stage"><div id="compose"></div></div>
+      <div class="tool-pill" role="toolbar" aria-label="배치 도구">
+        <button type="button" class="tool" data-pact="add-bubble" title="말풍선 추가"><svg aria-hidden="true"><use href="#i-bubble"/></svg><span>말풍선</span></button>
+        <button type="button" class="tool" data-pact="add-sfx" title="효과음 추가"><svg aria-hidden="true"><use href="#i-sfx"/></svg><span>효과음</span></button>
+        <button type="button" class="tool" data-pact="add-cap" title="캡션 추가"><svg aria-hidden="true"><use href="#i-caption"/></svg><span>캡션</span></button>
+        <span class="tool-sep" aria-hidden="true"></span>
+        <button type="button" class="tool icon" data-hist="undo" title="실행 취소 (Ctrl Z)" aria-label="실행 취소" disabled><svg aria-hidden="true"><use href="#i-undo"/></svg></button>
+        <button type="button" class="tool icon" data-hist="redo" title="다시 실행 (Ctrl Shift Z)" aria-label="다시 실행" disabled><svg aria-hidden="true"><use href="#i-redo"/></svg></button>
+        <button type="button" class="tool icon" id="btn-page-tools" title="페이지 도구" aria-label="페이지 도구" aria-expanded="false"><svg aria-hidden="true"><use href="#i-more"/></svg></button>
+      </div>
+    </div>
+
+    <aside class="ws-right inspector" id="inspector" aria-label="속성">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="insp-head">
+        <span class="card-title" id="insp-title">속성</span>
+        <button type="button" class="icon-btn" id="insp-close" aria-label="닫기"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+      </div>
+      <div class="insp-body">
+        <div class="sel-box" id="selbox-0"></div>
+        <div class="page-tools" id="page-tools">
+          <div class="sub-title">페이지 도구</div>
+          <label>기본 효과음 폰트<select id="s-sfxFont"></select></label>
+          <details class="crop-wrap"><summary>컷 이미지 위치 맞추기</summary><div class="crop-list" id="crop-list"></div></details>
+          <div class="row-btns">
+            <button type="button" class="btn sm" data-pact="reset">말풍선 위치 초기화</button>
+            <button type="button" class="btn sm" data-pact="jpg" id="btn-page-jpg">이 페이지 JPG</button>
+          </div>
+          <p class="note kbd-help">단축키: Delete 삭제, Ctrl Z 실행 취소, 방향키 이동(Shift는 10px), Esc 선택 해제</p>
+        </div>
+      </div>
+    </aside>
+  </div>
+  <div class="sheet-back" id="sheet-back" hidden></div>
 </section>
 
-<section id="sec-compose" data-step="4" data-tab="generate" role="tabpanel" aria-labelledby="tab-generate" hidden>
-  <div class="sec-head"><span class="badge">4</span><div class="sec-title"><h2>페이지 배치</h2><p class="help">말풍선과 효과음을 올려 페이지를 완성하세요.</p></div></div>
-  <p class="note callout">말풍선·효과음·캡션을 끌어서 옮기세요. 말풍선을 선택하면 파란 점(꼬리 끝)도 끌 수 있습니다. 더블클릭 또는 길게 누르면 문구 입력칸으로 이동합니다.</p>
-  <label>기본 효과음 폰트 (새로 만드는 효과음에 적용)<select id="s-sfxFont"></select></label>
-  <p class="note">폰트는 고를 때 불러옵니다. 이미 있는 효과음은 각각 선택해 바꿀 수 있어요.</p>
-  <div id="compose"></div>
-</section>
-
-<section id="sec-export" data-step="5" data-tab="export" role="tabpanel" aria-labelledby="tab-export" hidden>
-  <div class="sec-head"><span class="badge">5</span><div class="sec-title"><h2>내보내기</h2><p class="help">완성한 페이지를 ZIP 파일로 받아요.</p></div></div>
-  <p class="note callout" id="ex-summary"></p>
-  <label>폴더 이름 (ZIP 안)<input type="text" id="ex-folder" placeholder="2026012345 홍길동 B 기말과제"></label>
-  <label class="exp-wt" hidden>조각 최대 높이 (웹툰 ZIP)
-    <select id="ex-slice"><option value="1280">1280px</option><option value="1600">1600px</option><option value="2000">2000px</option></select>
-  </label>
-  <div class="row-btns">
-    <button type="button" id="btn-zip" class="primary">ZIP 다운로드</button>
-    <button type="button" id="btn-single" class="exp-wt" hidden>한 장으로 저장</button>
-    <span id="export-status" class="status"></span>
+<!-- 5. 내보내기 -->
+<section id="sec-export" data-tab="export" role="tabpanel" aria-labelledby="tab-export" hidden>
+  <div class="screen-head">
+    <div><h2>내보내기</h2><p class="help">완성한 페이지를 JPG와 ZIP으로 받아요.</p></div>
+  </div>
+  <div class="export-layout">
+    <div class="card preview-card">
+      <div class="card-head"><span class="card-title">미리보기</span><span class="count" id="ex-count"></span></div>
+      <div class="ex-preview" id="ex-preview"></div>
+    </div>
+    <div class="card ex-card">
+      <p class="callout" id="ex-summary"></p>
+      <label>ZIP 안 폴더 이름<input type="text" id="ex-folder" placeholder="2026012345 홍길동 B 기말과제"></label>
+      <label class="exp-wt" hidden>조각 최대 높이
+        <select id="ex-slice"><option value="1280">1280px</option><option value="1600">1600px</option><option value="2000">2000px</option></select>
+      </label>
+      <p id="export-status" class="status"></p>
+      <div class="ex-btns">
+        <button type="button" id="btn-zip" class="btn primary lg">ZIP 다운로드</button>
+        <button type="button" id="btn-single" class="btn exp-wt" hidden>한 장으로 저장</button>
+      </div>
+    </div>
   </div>
 </section>
 </main>
