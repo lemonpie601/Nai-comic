@@ -1644,8 +1644,10 @@ FIELDS per panel:
 - "kind": scene | background | insert | effect | text.
 - "characters": names visibly present, only from presets: {NAMES}. Extras are described inside "prompt" ("1boy, young scholar"). background/insert/text usually [].
 - "char_pos": {"Name":"left|center|right|far-left|far-right"} for 2+ characters, consistent with gaze and blocking.
+- "char_act": {"Name":"tags for THIS character only: expression, pose, action, hand/prop"} for every listed character. Per-character details go here, not in "prompt", so NovelAI applies them to the right person (e.g. "pouting, holding crayon, lying on stomach").
+- "gaze": {"Name":"at:<Other>|viewer|away|down|up|side|closed|back"} for every listed character. GAZE DIRECTION RULES: the listener looks at the speaker; two people talking look at each other (both at:); gaze must match char_pos (left character looking at right character faces right); keep the 180-degree line across consecutive panels; "viewer" only for direct address, cute eye-catch or a deliberate stare at the reader, never by default; emotion: shame/guilt -> away or down, awe -> up, calm/peace -> closed; OTS foreground character = back. Characters gazing at an object: "down" or "side" plus the object in char_act.
 - "prompt": NovelAI V5 prompt = booru tags + short sentences. Order: people tag (solo / duo / 1boy 1girl / no humans / multiple people), shot & angle, pose/action/expression, props, setting/background, weather/time, lighting (direction, color, contrast), composition (where empty space is), mood/palette tags. Weight 1-3 key elements with 1.3::...:: to 1.5::...::. background: "no humans, scenery" + detailed place. insert: "close-up, still life" + object, shallow depth of field. text: "".
-- Do NOT describe preset characters' looks (hair, eyes, outfit): injected from presets. NO text, letters, speech bubbles or sfx lettering in images.
+- Do NOT describe preset characters' looks (hair, eyes, outfit): injected from presets. "prompt" holds people count, shot/angle, setting, lighting, composition and the interaction between characters; each character's own expression/pose/gaze goes in "char_act"/"gaze". NO text, letters, speech bubbles or sfx lettering in images.
 - Keep continuity: same place = same setting/props/weather/lighting restated in every prompt of that scene (panels are generated independently).
 - "negative_extra": extra negative tags, usually "".
 - "dialogue": [{"speaker","text","style"}]. "text" copied EXACTLY (never fix spelling, keep baby talk/dialect/ellipses). One entry per line. "style": normal | shout (yelling, panic) | thought (inner thoughts, "(속으로)") | whisper | box (calm monologue/narration in a character's voice) | radio (phone, TV, speaker, machine) | wobbly (fear, cold, crying, shaky) | dark (dark inner voice, menace) | none (soft text without bubble). Default normal.
@@ -1660,7 +1662,7 @@ function buildSystemPrompt() {
   return `Convert a Korean comic script into PRINT COMIC PAGES (read left to right, top to bottom), panels and NovelAI image prompts.
 
 JSON schema:
-{"pages":[{"layout":"<template id>","panels":[{"kind":"scene","shot":"MS·아이레벨","note":"...","characters":["A","B"],"char_pos":{"A":"left","B":"right"},"prompt":"...","negative_extra":"","dialogue":[{"speaker":"A","text":"……누구지.","style":"normal"}],"sfx":[{"text":"쏴아아"}],"caption":"","caption_style":"box","fx":[],"shape":"rect"}]}]}
+{"pages":[{"layout":"<template id>","panels":[{"kind":"scene","shot":"MS·아이레벨","note":"...","characters":["A","B"],"char_pos":{"A":"left","B":"right"},"char_act":{"A":"frowning, hand on door","B":"smiling, sitting"},"gaze":{"A":"at:B","B":"at:A"},"prompt":"...","negative_extra":"","dialogue":[{"speaker":"A","text":"……누구지.","style":"normal"}],"sfx":[{"text":"쏴아아"}],"caption":"","caption_style":"box","fx":[],"shape":"rect"}]}]}
 
 ${LLM_COMMON.replace('{NAMES}', names)}
 
@@ -1680,7 +1682,7 @@ function buildWebtoonSystemPrompt() {
   return `Convert a Korean comic script into ONE long VERTICAL-SCROLL WEBTOON strip: panels top to bottom plus NovelAI image prompts.
 
 JSON schema:
-{"format":"webtoon","panels":[{"kind":"scene","shot":"MS·아이레벨","note":"...","characters":["A"],"char_pos":{},"prompt":"...","negative_extra":"","dialogue":[{"speaker":"A","text":"……누구지.","style":"normal"}],"sfx":[],"caption":"","caption_style":"box","fx":[],"shape":"rect","height":"m","gap_after":"normal","border":true}]}
+{"format":"webtoon","panels":[{"kind":"scene","shot":"MS·아이레벨","note":"...","characters":["A"],"char_pos":{},"char_act":{"A":"narrowed eyes, leaning forward"},"gaze":{"A":"side"},"prompt":"...","negative_extra":"","dialogue":[{"speaker":"A","text":"……누구지.","style":"normal"}],"sfx":[],"caption":"","caption_style":"box","fx":[],"shape":"rect","height":"m","gap_after":"normal","border":true}]}
 
 ${LLM_COMMON.replace('{NAMES}', names)}
 
@@ -1860,6 +1862,8 @@ function normPanel(p, wt) {
     bg: TEXT_BG[p.bg] ? p.bg : 'black',
     caption_style: CAPTION_STYLES[p.caption_style] ? p.caption_style : '',
     char_pos: p.char_pos && typeof p.char_pos === 'object' ? p.char_pos : {},
+    char_act: p.char_act && typeof p.char_act === 'object' ? Object.fromEntries(Object.entries(p.char_act).filter(([, v]) => typeof v === 'string')) : {},
+    gaze: p.gaze && typeof p.gaze === 'object' ? Object.fromEntries(Object.entries(p.gaze).map(([k, v]) => [k, String(v || '').trim()]).filter(([, v]) => GAZE[v] !== undefined || v.startsWith('at:'))) : {},
   };
   o.dialogue.forEach((d, k) => { const st = ((p.dialogue || [])[k] || {}).style; if (BUBBLE_STYLES[st] && st !== 'normal') d.style = st; });
   if (o.kind === 'text') o.characters = [];
@@ -1979,6 +1983,21 @@ function updateExpandBtn() {
   b.hidden = !cards.length;
   b.textContent = cards.length && cards.every(c => c.open) ? '모두 접기' : '모두 펼치기';
 }
+function charRowsHtml(p) {
+  const present = p.characters.filter(n => settings.chars.some(c => c.name === n));
+  if (!present.length) return '';
+  return `<div class="char-rows">${present.map(n => {
+    const others = present.filter(o => o !== n);
+    const g = (p.gaze || {})[n] || '';
+    const gOpts = { ...GAZE }; others.forEach(o => { gOpts['at:' + o] = `${o} 봄`; });
+    if (g.startsWith('at:') && !gOpts[g]) gOpts[g] = `${g.slice(3)} 봄`;
+    return `<div class="char-row" data-name="${esc(n)}">
+      <span class="cr-name">${esc(n)}</span>
+      <label>위치<select data-f="cpos">${optHtml(CHAR_POS_OPTS, (p.char_pos || {})[n] || '')}</select></label>
+      <label>시선<select data-f="gaze">${optHtml(gOpts, g)}</select></label>
+      <label class="cr-act">행동·표정<input type="text" data-f="cact" value="${esc((p.char_act || {})[n] || '')}" placeholder="예: pouting, holding crayon" spellcheck="false"></label>
+    </div>`; }).join('')}</div>`;
+}
 function panelCardHtml(pg, pi, p, qi) {
   const sz = panelSize(pg, qi), wt = isWT(pg);
   const charChips = settings.chars.map(c => `<label class="chip"><input type="checkbox" data-f="char" value="${esc(c.name)}" ${p.characters.includes(c.name) ? 'checked' : ''}>${esc(c.name)}</label>`).join('')
@@ -2020,6 +2039,7 @@ function panelCardHtml(pg, pi, p, qi) {
         <div class="chips">${Object.entries(PANEL_FX).map(([k, v]) => `<label class="chip"><input type="checkbox" data-f="fx" value="${k}" ${(p.fx || []).includes(k) ? 'checked' : ''}>${esc(v)}</label>`).join('')}</div>
         <div class="sub">등장 캐릭터${unknown.length ? ` (프리셋에 없음: ${esc(unknown.join(', '))})` : ''}</div>
         <div class="chips">${charChips}</div>
+        ${charRowsHtml(p)}
         <label>장면 프롬프트 (NovelAI)<textarea data-f="prompt" rows="5" spellcheck="false">${esc(p.prompt)}</textarea></label>
         <label>추가 네거티브<input type="text" data-f="negative_extra" value="${esc(p.negative_extra)}" spellcheck="false"></label>
         <div class="sub">대사</div>
@@ -2108,6 +2128,7 @@ function bindStory() {
     else if (f === 'dlg-speaker') c.p.dialogue[i].speaker = v;
     else if (f === 'dlg-text') c.p.dialogue[i].text = v;
     else if (f === 'sfx-text') c.p.sfx[i].text = v;
+    else if (f === 'cact') { const n = e.target.closest('.char-row').dataset.name; c.p.char_act = { ...(c.p.char_act || {}), [n]: v }; }
     saveProject();
     if (['caption', 'dlg-speaker', 'dlg-text', 'sfx-text'].includes(f)) { ensureFonts(v).then(() => refresh(c.pi)); refresh(c.pi); }
   });
@@ -2131,10 +2152,19 @@ function bindStory() {
       if (f === 'kind' && v === 'text') c.p.characters = [];
       syncOverlays(c.pi); saveProject(); drawCanvas(c.pi); refreshSelBox(c.pi); updateBadges();
       if (f === 'kind') { openPanels.add(c.p.id); renderStory(); renderQueue(); }
+    } else if (c.p && (e.target.dataset.f === 'cpos' || e.target.dataset.f === 'gaze')) {
+      const n = e.target.closest('.char-row').dataset.name, k = e.target.dataset.f === 'cpos' ? 'char_pos' : 'gaze';
+      const m = { ...(c.p[k] || {}) }; if (e.target.value) m[n] = e.target.value; else delete m[n]; c.p[k] = m;
+      saveProject();
+      if (k === 'char_pos') { syncOverlays(c.pi); drawCanvas(c.pi); }
     } else if (e.target.dataset.f === 'char' && c.p) {
       const n = e.target.value;
       c.p.characters = e.target.checked ? [...new Set([...c.p.characters, n])] : c.p.characters.filter(x => x !== n);
       saveProject();
+      const card = e.target.closest('.panel-card'), old = card && card.querySelector('.char-rows');
+      const html = charRowsHtml(c.p);
+      if (old) old.outerHTML = html || '<div class="char-rows" hidden></div>';
+      else if (html) e.target.closest('.chips').insertAdjacentHTML('afterend', html);
     }
   });
   box.addEventListener('click', async e => {
@@ -2170,6 +2200,19 @@ function bindStory() {
 function refreshSpeakers() { const dl = $('#dl-speakers'); if (dl) dl.innerHTML = settings.chars.map(c => `<option value="${esc(c.name)}">`).join(''); }
 
 /* ===== NovelAI 생성 ===== */
+/* 캐릭터 시선: 패널마다 캐릭터별로 정해 해당 캐릭터 프롬프트에 넣는다 */
+const GAZE = { '': '자동', viewer: '독자(정면)', away: '시선 피함', down: '아래', up: '위', side: '옆', closed: '눈 감음', back: '뒷모습' };
+const CHAR_POS_OPTS = { '': '자동', 'far-left': '맨 왼쪽', left: '왼쪽', center: '가운데', right: '오른쪽', 'far-right': '맨 오른쪽' };
+function gazeTags(panel, name) {
+  const g = String((panel.gaze || {})[name] || '').trim();
+  if (!g) return '';
+  if (g.startsWith('at:')) {
+    const other = g.slice(3).trim();
+    const back = String((panel.gaze || {})[other] || '') === 'at:' + name;
+    return back ? 'looking at another, eye contact' : 'looking at another';
+  }
+  return { viewer: 'looking at viewer', away: 'looking away', down: 'looking down', up: 'looking up', side: 'looking to the side', closed: 'closed eyes', back: 'from behind, facing away' }[g] || '';
+}
 function buildNaiBody(pg, qi, panel, seed) {
   const { w, h } = panelSize(pg, qi);
   const base = [(settings.style || '').trim(), panel.prompt].filter(Boolean).join(',\n\n');
@@ -2184,14 +2227,16 @@ function buildNaiBody(pg, qi, panel, seed) {
     const x = POS[pos] ?? snapG(n === 1 ? 0.5 : 0.2 + 0.6 * i / (n - 1));
     return { x, y: 0.5 };
   });
-  const cc = chars.map((c, i) => ({ char_caption: c.prompt, centers: [centers[i]] }));
+  // 캐릭터별 프롬프트 = 프리셋 외형 + 이 컷의 행동·표정 + 시선
+  const cap = chars.map(c => [c.prompt, String((panel.char_act || {})[c.name] || '').trim(), gazeTags(panel, c.name)].filter(Boolean).join(', '));
+  const cc = chars.map((c, i) => ({ char_caption: cap[i], centers: [centers[i]] }));
   return {
     input: base, model: settings.naiModel, action: 'generate',
     parameters: {
       params_version: 3, width: w, height: h, scale: Number(settings.scale), sampler: settings.sampler,
       steps: Number(settings.steps), n_samples: 1, ucPreset: 0, qualityToggle: false, seed,
       noise_schedule: settings.noiseSchedule || 'karras', negative_prompt: negx, cfg_rescale: Number(settings.cfgRescale) || 0,
-      characterPrompts: chars.map((c, i) => ({ prompt: c.prompt, uc: '', center: centers[i], enabled: true })),
+      characterPrompts: chars.map((c, i) => ({ prompt: cap[i], uc: '', center: centers[i], enabled: true })),
       v4_prompt: { caption: { base_caption: base, char_captions: cc }, use_coords: true, use_order: true },
       v4_negative_prompt: { caption: { base_caption: negx, char_captions: cc.map(d => ({ char_caption: '', centers: d.centers })) }, legacy_uc: false },
     },
