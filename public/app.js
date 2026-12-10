@@ -2148,7 +2148,14 @@ function renderStory() {
   project.pages.forEach(pg => pg.panels.forEach(p => updateThumb(p.id)));
   updateExpandBtn();
   project.pages.forEach((pg, pi) => { if (pg.panels.some(p => openPanels.has(p.id))) drawCanvas(pi); });
+  // 탭 전환 중처럼 아직 크기가 0일 때 그리지 못한 미리보기는 크기가 생기면 다시 그린다
+  $$('#story .pc-prev').forEach(el => prevRO.observe(el));
 }
+const prevRO = new ResizeObserver(ents => {
+  const pis = new Set();
+  ents.forEach(en => { if (en.contentRect.width > 0) { const pgc = en.target.closest('.page-card'); if (pgc && en.target.closest('details[open]')) pis.add(Number(pgc.dataset.pi)); } });
+  pis.forEach(pi => drawCanvas(pi));
+});
 function updateExpandBtn() {
   const b = $('#btn-expand-all'); if (!b) return;
   const cards = $$('#story .panel-card');
