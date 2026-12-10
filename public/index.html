@@ -3,7 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>콘티 → 만화 페이지</title>
+<title>콘티툰 - 콘티를 만화 페이지로</title>
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#d9dcf7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#171a30" media="(prefers-color-scheme: dark)">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-kr/400.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-kr/900.css">
 <link rel="stylesheet" href="style.css">
@@ -12,96 +16,136 @@
 </head>
 <body>
 <header class="top">
-  <h1>콘티 → 만화 페이지</h1>
-  <nav>
-    <a href="#sec-settings">설정</a><a href="#sec-input">대본</a><a href="#sec-story">콘티</a><a href="#sec-compose">페이지</a><a href="#sec-export">내보내기</a>
+  <a class="brand" href="#sec-settings" aria-label="콘티툰 처음으로">
+    <svg class="logo" viewBox="0 0 40 40" width="40" height="40" aria-hidden="true">
+      <rect x="2" y="2" width="36" height="36" rx="11" fill="var(--acc)"/>
+      <rect x="8" y="8" width="10" height="13" rx="3" fill="#fff"/>
+      <rect x="21" y="8" width="11" height="6" rx="2.5" fill="#fff" opacity=".7"/>
+      <path d="M21 17.5c0-1.9 1.5-3.5 3.5-3.5h4c2 0 3.5 1.6 3.5 3.5v3c0 1.9-1.5 3.5-3.5 3.5H27l-3.2 3v-3.1c-1.6-.5-2.8-1.9-2.8-3.4z" fill="#fff"/>
+      <rect x="8" y="24" width="10" height="8" rx="3" fill="#fff" opacity=".7"/>
+    </svg>
+    <span class="brand-name">콘티툰</span>
+  </a>
+  <nav class="steps" id="step-nav" aria-label="작업 단계">
+    <a href="#sec-settings" data-step="1"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></span><span class="num">1</span><span class="lbl"><span class="full">설정</span><span class="short">설정</span></span></a>
+    <a href="#sec-input" data-step="2"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg></span><span class="num">2</span><span class="lbl"><span class="full">콘티 입력</span><span class="short">입력</span></span></a>
+    <a href="#sec-story" data-step="3"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="9" rx="2"/><rect x="14" y="4" width="6" height="5" rx="2"/><rect x="14" y="12" width="6" height="8" rx="2"/><rect x="4" y="16" width="7" height="4" rx="2"/></svg></span><span class="num">3</span><span class="lbl"><span class="full">컷 편집</span><span class="short">편집</span></span></a>
+    <a href="#sec-gen" data-step="4"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 3.5 3 3-2.5 4.5 4"/></svg></span><span class="num">4</span><span class="lbl"><span class="full">생성과 배치</span><span class="short">생성</span></span></a>
+    <a href="#sec-export" data-step="5"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/></svg></span><span class="num">5</span><span class="lbl"><span class="full">내보내기</span><span class="short">내보내기</span></span></a>
   </nav>
 </header>
 
 <main>
-<section id="sec-settings">
-  <details id="settings-details">
-    <summary>1. 설정</summary>
-    <p class="note">모든 설정과 API 키는 이 브라우저의 localStorage에만 저장됩니다. 같은 브라우저를 쓰는 다른 사람은 키를 볼 수 있으니 공용 기기에서는 사용 후 "모두 지우기"를 누르세요.</p>
+<section id="sec-settings" data-step="1">
+  <details id="settings-details" class="sec-details">
+    <summary>
+      <span class="badge">1</span>
+      <span class="sec-title"><span class="h2">설정</span><span class="help">API 키와 기본 프롬프트를 한 번만 정해 두세요.</span></span>
+    </summary>
+    <div class="sec-body">
+    <p class="note callout">모든 설정과 API 키는 이 브라우저의 localStorage에만 저장됩니다. 같은 브라우저를 쓰는 다른 사람은 키를 볼 수 있으니 공용 기기에서는 사용 후 "모두 지우기"를 누르세요.</p>
     <div class="row-btns">
       <button type="button" id="btn-demo">데모 모드</button>
       <button type="button" id="btn-demo-wt">웹툰 데모</button>
       <button type="button" id="btn-clear-all" class="danger">모두 지우기</button>
     </div>
-    <h3>클라우드 동기화</h3>
-    <p class="note">아이디와 비밀번호로 설정(API 키, 프롬프트, 캐릭터)을 암호화해서 서버에 보관합니다. 서버에는 암호문만 저장되어, 비밀번호를 잊으면 아무도 되살릴 수 없습니다. 비밀번호는 이 브라우저에 저장하지 않습니다.</p>
-    <div class="grid2">
-      <label>아이디<input type="text" id="sy-id" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
-      <label>비밀번호 (10자 이상)<input type="password" id="sy-pw" autocomplete="current-password"></label>
-    </div>
-    <label class="chk"><input type="checkbox" id="sy-remember"> 이 브라우저에 아이디 기억</label>
-    <label class="chk"><input type="checkbox" id="sy-auto"> 설정이 바뀌면 자동으로 서버에 저장 (이번 접속 동안)</label>
-    <div class="row-btns">
-      <button type="button" id="btn-sy-save">서버에 저장</button>
-      <button type="button" id="btn-sy-load">서버에서 불러오기</button>
-      <button type="button" id="btn-sy-del" class="danger">서버 보관본 삭제</button>
-    </div>
-    <p class="note" id="sy-status"></p>
-    <h3>백업</h3>
-    <p class="note">브라우저 데이터가 지워지면 설정과 작업도 사라집니다. 파일로 백업해 두고, 다른 기기나 브라우저에서는 불러오기로 옮기세요. 키를 포함한 백업 파일은 남에게 보내지 마세요.</p>
-    <label class="chk"><input type="checkbox" id="bk-keys"> 백업에 API 키 포함</label>
-    <div class="row-btns">
-      <button type="button" id="btn-bk-settings">설정 백업</button>
-      <button type="button" id="btn-bk-project">작업 백업 (이미지 포함)</button>
-      <button type="button" id="btn-bk-load">백업 불러오기</button>
-      <input type="file" id="bk-file" accept=".json,application/json" hidden>
-    </div>
-    <p class="note" id="bk-status"></p>
 
-    <h3>NovelAI</h3>
-    <div class="grid2">
-      <label>API 키 (Persistent API Token)<input type="password" id="s-naiKey" autocomplete="off" placeholder="pst-..."></label>
-      <label>모델<input type="text" id="s-naiModel" list="dl-model"></label>
-      <datalist id="dl-model"><option value="nai-diffusion-5-full"><option value="nai-diffusion-4-5-full"><option value="nai-diffusion-4-full"></datalist>
-      <label>호출 방식
-        <select id="s-naiMode"><option value="proxy">프록시(/api/nai)</option><option value="direct">직접 호출</option></select>
-      </label>
-      <label>스텝<input type="number" id="s-steps" min="1" max="50"></label>
-      <label>스케일(CFG)<input type="number" id="s-scale" step="0.1" min="0" max="20"></label>
-      <label>샘플러<input type="text" id="s-sampler" list="dl-sampler"></label>
-      <datalist id="dl-sampler"><option value="k_euler_ancestral"><option value="k_euler"><option value="k_dpmpp_2s_ancestral"><option value="k_dpmpp_2m"><option value="k_dpmpp_sde"></datalist>
-    </div>
-    <div class="grid2">
-      <label>요청 간격 (초) 최소<input type="number" id="s-delayMin" min="1" max="120" step="0.5"></label>
-      <label>요청 간격 (초) 최대<input type="number" id="s-delayMax" min="1" max="120" step="0.5"></label>
-    </div>
-    <p class="note">이미지 요청 사이에 최소~최대 사이의 무작위 시간(초)만큼 기다립니다. 최소 1초 이상, 최대는 최소 이상 120초 이하.</p>
-    <p class="status" id="delay-status"></p>
-    <p class="note">직접 호출은 NovelAI 서버의 CORS 정책 때문에 브라우저에서 막힐 수 있습니다. 기본값은 프록시입니다.</p>
+    <details class="group" open>
+      <summary><span class="g-title">NovelAI</span><span class="g-help">이미지 생성 키와 샘플링 값</span></summary>
+      <div class="group-body">
+      <div class="grid2">
+        <label>API 키 (Persistent API Token)<input type="password" id="s-naiKey" autocomplete="off" placeholder="pst-..."></label>
+        <label>모델<input type="text" id="s-naiModel" list="dl-model"></label>
+        <datalist id="dl-model"><option value="nai-diffusion-5-full"><option value="nai-diffusion-4-5-full"><option value="nai-diffusion-4-full"></datalist>
+        <label>호출 방식
+          <select id="s-naiMode"><option value="proxy">프록시(/api/nai)</option><option value="direct">직접 호출</option></select>
+        </label>
+        <label>스텝<input type="number" id="s-steps" min="1" max="50"></label>
+        <label>스케일(CFG)<input type="number" id="s-scale" step="0.1" min="0" max="20"></label>
+        <label>샘플러<input type="text" id="s-sampler" list="dl-sampler"></label>
+        <datalist id="dl-sampler"><option value="k_euler_ancestral"><option value="k_euler"><option value="k_dpmpp_2s_ancestral"><option value="k_dpmpp_2m"><option value="k_dpmpp_sde"></datalist>
+      </div>
+      <div class="grid2">
+        <label>요청 간격 (초) 최소<input type="number" id="s-delayMin" min="1" max="120" step="0.5"></label>
+        <label>요청 간격 (초) 최대<input type="number" id="s-delayMax" min="1" max="120" step="0.5"></label>
+      </div>
+      <p class="note">이미지 요청 사이에 최소~최대 사이의 무작위 시간(초)만큼 기다립니다. 최소 1초 이상, 최대는 최소 이상 120초 이하.</p>
+      <p class="status" id="delay-status"></p>
+      <p class="note">직접 호출은 NovelAI 서버의 CORS 정책 때문에 브라우저에서 막힐 수 있습니다. 기본값은 프록시입니다.</p>
+      </div>
+    </details>
 
-    <h3>대본 분석 LLM</h3>
-    <div class="grid2">
-      <label>제공자
-        <select id="s-llmProvider">
-          <option value="anthropic">Anthropic</option>
-          <option value="openai">OpenAI</option>
-          <option value="gemini">Google Gemini</option>
-          <option value="openrouter">OpenRouter</option>
-          <option value="custom">OpenAI 호환 (직접 입력)</option>
-        </select>
-      </label>
-      <label>API 키<input type="password" id="s-llmKey" autocomplete="off"></label>
-      <label>모델명<input type="text" id="s-llmModel"></label>
-      <label id="lbl-llmBase">Base URL<input type="text" id="s-llmBase" placeholder="https://example.com/v1"></label>
+    <details class="group" open>
+      <summary><span class="g-title">AI 모델</span><span class="g-help">대본을 컷으로 나누는 LLM과 기본 프롬프트</span></summary>
+      <div class="group-body">
+      <div class="sub-title">대본 분석 LLM</div>
+      <div class="grid2">
+        <label>제공자
+          <select id="s-llmProvider">
+            <option value="anthropic">Anthropic</option>
+            <option value="openai">OpenAI</option>
+            <option value="gemini">Google Gemini</option>
+            <option value="openrouter">OpenRouter</option>
+            <option value="custom">OpenAI 호환 (직접 입력)</option>
+          </select>
+        </label>
+        <label>API 키<input type="password" id="s-llmKey" autocomplete="off"></label>
+        <label>모델명<input type="text" id="s-llmModel"></label>
+        <label id="lbl-llmBase">Base URL<input type="text" id="s-llmBase" placeholder="https://example.com/v1"></label>
+      </div>
+      <div class="sub-title">기본 프롬프트</div>
+      <label>스타일(긍정) 프롬프트<textarea id="s-style" rows="6"></textarea></label>
+      <label>네거티브 프롬프트<textarea id="s-neg" rows="6"></textarea></label>
+      </div>
+    </details>
+
+    <details class="group">
+      <summary><span class="g-title">캐릭터</span><span class="g-help">컷마다 고를 수 있는 외형 프리셋</span></summary>
+      <div class="group-body">
+      <div id="char-list"></div>
+      <button type="button" id="btn-add-char">캐릭터 추가</button>
+      </div>
+    </details>
+
+    <details class="group">
+      <summary><span class="g-title">클라우드 동기화</span><span class="g-help">암호화해서 서버에 보관</span></summary>
+      <div class="group-body">
+      <p class="note">아이디와 비밀번호로 설정(API 키, 프롬프트, 캐릭터)을 암호화해서 서버에 보관합니다. 서버에는 암호문만 저장되어, 비밀번호를 잊으면 아무도 되살릴 수 없습니다. 비밀번호는 이 브라우저에 저장하지 않습니다.</p>
+      <div class="grid2">
+        <label>아이디<input type="text" id="sy-id" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
+        <label>비밀번호 (10자 이상)<input type="password" id="sy-pw" autocomplete="current-password"></label>
+      </div>
+      <label class="chk"><input type="checkbox" id="sy-remember"> 이 브라우저에 아이디 기억</label>
+      <label class="chk"><input type="checkbox" id="sy-auto"> 설정이 바뀌면 자동으로 서버에 저장 (이번 접속 동안)</label>
+      <div class="row-btns">
+        <button type="button" id="btn-sy-save">서버에 저장</button>
+        <button type="button" id="btn-sy-load">서버에서 불러오기</button>
+        <button type="button" id="btn-sy-del" class="danger">서버 보관본 삭제</button>
+      </div>
+      <p class="note status" id="sy-status"></p>
+      </div>
+    </details>
+
+    <details class="group">
+      <summary><span class="g-title">백업</span><span class="g-help">파일로 내려받고 다른 기기에서 불러오기</span></summary>
+      <div class="group-body">
+      <p class="note">브라우저 데이터가 지워지면 설정과 작업도 사라집니다. 파일로 백업해 두고, 다른 기기나 브라우저에서는 불러오기로 옮기세요. 키를 포함한 백업 파일은 남에게 보내지 마세요.</p>
+      <label class="chk"><input type="checkbox" id="bk-keys"> 백업에 API 키 포함</label>
+      <div class="row-btns">
+        <button type="button" id="btn-bk-settings">설정 백업</button>
+        <button type="button" id="btn-bk-project">작업 백업 (이미지 포함)</button>
+        <button type="button" id="btn-bk-load">백업 불러오기</button>
+        <input type="file" id="bk-file" accept=".json,application/json" hidden>
+      </div>
+      <p class="note status" id="bk-status"></p>
+      </div>
+    </details>
     </div>
-
-    <h3>기본 프롬프트</h3>
-    <label>스타일(긍정) 프롬프트<textarea id="s-style" rows="6"></textarea></label>
-    <label>네거티브 프롬프트<textarea id="s-neg" rows="6"></textarea></label>
-
-    <h3>캐릭터 프리셋</h3>
-    <div id="char-list"></div>
-    <button type="button" id="btn-add-char">캐릭터 추가</button>
   </details>
 </section>
 
-<section id="sec-input">
-  <h2>2. 대본 입력</h2>
+<section id="sec-input" data-step="2">
+  <div class="sec-head"><span class="badge">2</span><div class="sec-title"><h2>콘티 입력</h2><p class="help">대본을 붙여넣거나 파일로 올리면 컷으로 나눠 드려요.</p></div></div>
   <textarea id="in-script" rows="10" placeholder="콘티 대본을 붙여넣거나 .txt / .docx 파일을 올리세요."></textarea>
   <div class="grid2">
     <label>파일 불러오기 (.txt, .docx)<input type="file" id="in-file" accept=".txt,.docx"></label>
@@ -120,26 +164,32 @@
   </div>
 </section>
 
-<section id="sec-story">
-  <h2>3. 콘티 편집 · 이미지 생성</h2>
-  <div class="toolbar">
-    <button type="button" id="btn-gen" class="primary">이미지 생성 (없는 컷만)</button>
-    <button type="button" id="btn-gen-all">전체 다시</button>
-    <button type="button" id="btn-stop" disabled>중지</button>
-  </div>
-  <div class="progress"><div id="progress-bar"></div></div>
-  <div id="gen-status" class="status">대기 중</div>
+<section id="sec-story" data-step="3">
+  <div class="sec-head"><span class="badge">3</span><div class="sec-title"><h2>컷 편집</h2><p class="help">컷마다 샷, 등장 캐릭터, 프롬프트, 대사를 고칠 수 있어요.</p></div></div>
   <div id="story"></div>
 </section>
 
-<section id="sec-compose">
-  <h2>4. 페이지 구성</h2>
-  <p class="note">말풍선·효과음·캡션을 끌어서 옮기세요. 말풍선을 선택하면 파란 점(꼬리 끝)도 끌 수 있습니다. 더블클릭 또는 길게 누르면 문구 입력칸으로 이동합니다.</p>
+<section id="sec-gen" data-step="4">
+  <div class="sec-head"><span class="badge">4</span><div class="sec-title"><h2>이미지 생성</h2><p class="help">없는 컷만 만들거나 전체를 다시 뽑을 수 있어요.</p></div></div>
+  <div class="gen-tray">
+    <div class="toolbar">
+      <button type="button" id="btn-gen" class="primary">이미지 생성 (없는 컷만)</button>
+      <button type="button" id="btn-gen-all">전체 다시</button>
+      <button type="button" id="btn-stop" disabled>중지</button>
+    </div>
+    <div class="progress" role="progressbar" aria-label="생성 진행률"><div id="progress-bar"></div></div>
+    <div id="gen-status" class="status">대기 중</div>
+  </div>
+</section>
+
+<section id="sec-compose" data-step="4">
+  <div class="sec-head"><span class="badge">4</span><div class="sec-title"><h2>페이지 배치</h2><p class="help">말풍선과 효과음을 올려 페이지를 완성하세요.</p></div></div>
+  <p class="note callout">말풍선·효과음·캡션을 끌어서 옮기세요. 말풍선을 선택하면 파란 점(꼬리 끝)도 끌 수 있습니다. 더블클릭 또는 길게 누르면 문구 입력칸으로 이동합니다.</p>
   <div id="compose"></div>
 </section>
 
-<section id="sec-export">
-  <h2>5. 내보내기</h2>
+<section id="sec-export" data-step="5">
+  <div class="sec-head"><span class="badge">5</span><div class="sec-title"><h2>내보내기</h2><p class="help">완성한 페이지를 ZIP 파일로 받아요.</p></div></div>
   <label>폴더 이름 (ZIP 안)<input type="text" id="ex-folder" placeholder="2026012345 홍길동 B 기말과제"></label>
   <label class="exp-wt" hidden>조각 최대 높이 (웹툰 ZIP)
     <select id="ex-slice"><option value="1280">1280px</option><option value="1600">1600px</option><option value="2000">2000px</option></select>

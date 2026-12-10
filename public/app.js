@@ -929,19 +929,25 @@ async function splitScript() {
 }
 
 /* ===== 콘티 편집 UI ===== */
+function emptyHtml(kind, msg) {
+  const art = kind === 'story'
+    ? '<svg viewBox="0 0 120 90" aria-hidden="true"><rect x="12" y="14" width="46" height="62" rx="14" class="e1"/><rect x="64" y="14" width="44" height="28" rx="12" class="e2"/><rect x="64" y="48" width="44" height="28" rx="12" class="e3"/></svg>'
+    : '<svg viewBox="0 0 120 90" aria-hidden="true"><rect x="22" y="10" width="62" height="72" rx="14" class="e1"/><path d="M70 30c0-8 6-14 14-14h14c8 0 14 6 14 14v8c0 8-6 14-14 14h-6l-10 9v-10c-7-1-12-7-12-14z" class="e2"/></svg>';
+  return `<div class="empty">${art}<p>${msg}</p></div>`;
+}
 function renderStory() {
   const box = $('#story');
-  if (!project.pages.length) { box.innerHTML = '<p class="note">아직 콘티가 없습니다. 대본을 입력하고 "컷 나누기"를 누르세요.</p>'; return; }
+  if (!project.pages.length) { box.innerHTML = emptyHtml('story', '아직 콘티가 없어요. 위에 대본을 넣고 "컷 나누기"를 눌러 보세요.'); return; }
   box.innerHTML = project.pages.map((pg, pi) => isWT(pg) ? `
     <div class="page-card" data-pi="${pi}">
-      <div class="ph"><h3>웹툰 스트립 · ${pg.panels.length}컷 · ${pageGeom(pg).W}x${pageGeom(pg).H}px</h3></div>
+      <div class="ph"><h3>웹툰 스트립, ${pg.panels.length}컷 (${pageGeom(pg).W}x${pageGeom(pg).H}px)</h3></div>
       ${pg.panels.map((p, qi) => panelCardHtml(pg, pi, p, qi)).join('')}
       <button type="button" class="small" data-act="add-panel">맨 아래에 컷 추가</button>
     </div>` : `
     <div class="page-card" data-pi="${pi}">
       <div class="ph"><h3>${pi + 1}페이지</h3>
         <label style="margin:0">레이아웃
-          <select data-act="layout">${Object.entries(TEMPLATES).map(([id, t]) => `<option value="${id}" ${id === pg.layout ? 'selected' : ''}>${esc(id)} · ${esc(t.name)}</option>`).join('')}</select>
+          <select data-act="layout">${Object.entries(TEMPLATES).map(([id, t]) => `<option value="${id}" ${id === pg.layout ? 'selected' : ''}>${esc(id)} ${esc(t.name)}</option>`).join('')}</select>
         </label>
       </div>
       ${pg.panels.map((p, qi) => panelCardHtml(pg, pi, p, qi)).join('')}
@@ -958,7 +964,7 @@ function panelCardHtml(pg, pi, p, qi) {
   <div class="panel-card" data-q="${qi}" data-id="${p.id}">
     <div class="thumb">
       <div class="ph-img" id="thumb-${p.id}" style="aspect-ratio:${sz.w}/${sz.h}">이미지 없음</div>
-      <div class="meta">${qi + 1}컷 · ${sz.w}x${sz.h}<span id="seed-${p.id}"></span></div>
+      <div class="meta">${qi + 1}컷, ${sz.w}x${sz.h}<span id="seed-${p.id}"></span></div>
       <button type="button" class="small" data-act="regen">이 컷 다시 뽑기</button>
       <button type="button" class="small danger" data-act="del-panel">컷 삭제</button>
       ${wt ? '<button type="button" class="small" data-act="add-below">아래에 컷 추가</button>' : ''}
@@ -986,11 +992,11 @@ function panelCardHtml(pg, pi, p, qi) {
 function wtControlsHtml(pg, p, qi) {
   const opt = (map, cur) => Object.keys(map).map(k => `<option value="${k}" ${k === cur ? 'selected' : ''}>${map[k]}</option>`).join('');
   return `<div class="wt-ctl">
-    <label>높이<select data-f="wt-height">${opt({ s: 's · 낮게 (0.55W)', m: 'm · 보통 (0.8W)', l: 'l · 크게 (1.1W)', xl: 'xl · 아주 크게 (1.5W)' }, p.height || 'm')}</select></label>
+    <label>높이<select data-f="wt-height">${opt({ s: 's 낮게 (0.55W)', m: 'm 보통 (0.8W)', l: 'l 크게 (1.1W)', xl: 'xl 아주 크게 (1.5W)' }, p.height || 'm')}</select></label>
     <label>아래 간격<select data-f="wt-gap">${opt({ tight: '좁게 (40px)', normal: '보통 (120px)', long: '길게 (400px)' }, p.gap_after || 'normal')}</select></label>
     <label class="chip"><input type="checkbox" data-f="wt-border" ${p.border !== false ? 'checked' : ''}>테두리</label>
-    <button type="button" class="small" data-act="up" aria-label="위로" ${qi === 0 ? 'disabled' : ''}>▲ 위로</button>
-    <button type="button" class="small" data-act="down" aria-label="아래로" ${qi === pg.panels.length - 1 ? 'disabled' : ''}>▼ 아래로</button>
+    <button type="button" class="small" data-act="up" aria-label="위로" ${qi === 0 ? 'disabled' : ''}>위로</button>
+    <button type="button" class="small" data-act="down" aria-label="아래로" ${qi === pg.panels.length - 1 ? 'disabled' : ''}>아래로</button>
   </div>`;
 }
 function newPanel(pg) {
@@ -1238,7 +1244,7 @@ function renderCompose() {
   const box = $('#compose'); canvases.length = 0;
   const prevScroll = $$('.cv-wrap', box).map(w => w.scrollTop);
   updateExportUI();
-  if (!project.pages.length) { box.innerHTML = '<p class="note">콘티가 만들어지면 여기에 페이지가 표시됩니다.</p>'; return; }
+  if (!project.pages.length) { box.innerHTML = emptyHtml('compose', '콘티가 만들어지면 여기에 페이지가 놓여요.'); return; }
   box.innerHTML = project.pages.map((pg, pi) => { const geo = pageGeom(pg), wt = isWT(pg); return `
     <div class="compose-card ${wt ? 'wt' : ''}" data-pi="${pi}">
       <div class="${wt ? 'cv-wrap' : ''}"><canvas width="${geo.W}" height="${geo.H}" id="cv-${pi}"></canvas></div>
@@ -1541,3 +1547,39 @@ async function init() {
   window.__app = { sliceBlobs, planSlices, get project() { return project; }, get settings() { return settings; }, exportZip, renderPageBlob, loadDemo, runQueue };
 }
 init();
+
+/* ===== 단계 내비게이션: 현재 보고 있는 섹션 강조 ===== */
+(function () {
+  const links = Array.from(document.querySelectorAll('#step-nav a'));
+  const secs = Array.from(document.querySelectorAll('main > section[data-step]'));
+  if (!links.length || !secs.length) return;
+  const visible = new Set();
+  let current = 0;
+  function mark(n) {
+    if (n === current) return; current = n;
+    links.forEach(a => {
+      const on = Number(a.dataset.step) === n;
+      a.classList.toggle('is-active', on);
+      if (on) { a.setAttribute('aria-current', 'step'); } else { a.removeAttribute('aria-current'); }
+    });
+    const act = links.find(a => Number(a.dataset.step) === n);
+    const nav = document.getElementById('step-nav');
+    if (act && nav && nav.scrollWidth > nav.clientWidth) nav.scrollLeft = act.offsetLeft - (nav.clientWidth - act.offsetWidth) / 2;
+  }
+  function pick() {
+    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) { mark(5); return; }
+    const line = window.innerHeight * 0.38;
+    let best = 1;
+    secs.forEach(s => { if (s.getBoundingClientRect().top <= line) best = Number(s.dataset.step); });
+    mark(best);
+  }
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver(es => { es.forEach(e => e.isIntersecting ? visible.add(e.target) : visible.delete(e.target)); pick(); },
+      { rootMargin: '-30% 0px -55% 0px', threshold: [0, 1] });
+    secs.forEach(s => io.observe(s));
+  }
+  window.addEventListener('scroll', pick, { passive: true });
+  window.addEventListener('resize', pick);
+  links.forEach(a => a.addEventListener('click', () => mark(Number(a.dataset.step))));
+  pick();
+})();
