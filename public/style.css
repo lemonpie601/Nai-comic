@@ -955,3 +955,8 @@ label > .stepper{display:flex;width:max-content;margin-top:6px}
 .fx-subs[hidden]{display:none}
 .fx-sub{font-size:12px;font-weight:600;color:var(--mut)}
 .fx-reset{justify-self:end;margin-top:2px}
+
+/* 컷 카드 미리보기: 스크롤해도 위에 붙어 있게 */
+.pc-prev{position:sticky;top:calc(var(--top-h) + var(--safe-t) + 8px);z-index:2;display:grid;place-items:center;padding:8px;margin:6px 0 10px;border-radius:16px;background:var(--field);box-shadow:var(--clay-in)}
+.pc-prev canvas{display:block;max-width:100%;border-radius:6px;background:#fff}
+@media (min-width:1024px){.pc-prev{top:12px}}

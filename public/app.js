@@ -2039,6 +2039,7 @@ function renderStory() {
     </div>`).join('');
   project.pages.forEach(pg => pg.panels.forEach(p => updateThumb(p.id)));
   updateExpandBtn();
+  project.pages.forEach((pg, pi) => { if (pg.panels.some(p => openPanels.has(p.id))) drawCanvas(pi); });
 }
 function updateExpandBtn() {
   const b = $('#btn-expand-all'); if (!b) return;
@@ -2152,6 +2153,7 @@ function panelCardHtml(pg, pi, p, qi) {
           <label>샷<input type="text" data-f="shot" value="${esc(p.shot)}"></label>
           <label>연출 메모<input type="text" data-f="note" value="${esc(p.note)}"></label>
         </div>
+        <div class="pc-prev"><canvas data-prev="${p.id}" aria-label="${qi + 1}컷 미리보기"></canvas></div>
         <div class="sub">연출 효과 <span class="hint">(최대 2~3개)</span></div>
         <div class="chips">${Object.entries(PANEL_FX).map(([k, v]) => `<label class="chip"><input type="checkbox" data-f="fx" value="${k}" ${(p.fx || []).includes(k) ? 'checked' : ''}>${esc(v)}</label>`).join('')}</div>
         ${fxAmtHtml(p)}
@@ -2232,6 +2234,7 @@ function bindStory() {
     const d = e.target; if (!d.classList || !d.classList.contains('panel-card')) return;
     if (d.open) openPanels.add(d.dataset.id); else openPanels.delete(d.dataset.id);
     updateExpandBtn();
+    if (d.open) { const pgc = d.closest('.page-card'); if (pgc) drawCanvas(Number(pgc.dataset.pi)); }
   }, true);
   $('#btn-expand-all').addEventListener('click', () => {
     const cards = $$('#story .panel-card'), open = !cards.every(c => c.open);
@@ -2656,11 +2659,31 @@ function revealSel() {
 }
 
 const drawQueued = {};
+/* 컷 편집 카드 안 미리보기: 그 컷 영역만 잘라 그린다 */
+function drawPreviews(pi) {
+  const pg = project.pages[pi]; if (!pg) return;
+  $$('#story details.panel-card[open] canvas[data-prev]').forEach(cv => {
+    const qi = pg.panels.findIndex(x => x.id === cv.dataset.prev); if (qi < 0) return;
+    const b = panelBox(pg, qi); if (!b) return;
+    const m = 14, bx = b[0] - m, by = b[1] - m, bw = boxW(b) + m * 2, bh = boxH(b) + m * 2;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (!cv.parentElement.clientWidth) return;
+    const cssW = Math.min(cv.parentElement.clientWidth - 16 || 320, 420), cssH = Math.min(cssW * bh / bw, 420, window.innerHeight * 0.28);
+    const sc = Math.min(cssW / bw, cssH / bh);
+    cv.style.width = Math.round(bw * sc) + 'px'; cv.style.height = Math.round(bh * sc) + 'px';
+    cv.width = Math.round(bw * sc * dpr); cv.height = Math.round(bh * sc * dpr);
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(sc * dpr, 0, 0, sc * dpr, -bx * sc * dpr, -by * sc * dpr);
+    drawPage(ctx, pi, false);
+  });
+}
 function drawCanvas(pi) {
   if (drawQueued[pi]) return;
   drawQueued[pi] = requestAnimationFrame(() => {
     drawQueued[pi] = 0;
-    const cv = document.getElementById('cv-' + pi); if (!cv || !project.pages[pi]) return;
+    if (!project.pages[pi]) return;
+    drawPreviews(pi);
+    const cv = document.getElementById('cv-' + pi); if (!cv) return;
     drawPage(cv.getContext('2d'), pi, true);
     const pg = project.pages[pi];
     const txt = pg.panels.flatMap(p => [p.caption, ...p.dialogue.map(d => d.text), ...p.sfx.map(s => s.text)]).join('') + (pg.overlays || []).map(o => o.text).join('') + '0123456789';
@@ -3302,6 +3325,7 @@ function showTab(tab, opts = {}) {
   if (!TABS.includes(tab)) tab = 'settings';
   const changed = tab !== curTab;
   curTab = tab;
+  if (tab === 'edit') requestAnimationFrame(() => project.pages.forEach((pg, pi) => { if (pg.panels.some(p => openPanels.has(p.id))) drawCanvas(pi); }));
   $$('#step-nav [role=tab]').forEach(b => {
     const on = b.dataset.tab === tab;
     b.classList.toggle('is-active', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); b.tabIndex = on ? 0 : -1;
