@@ -120,14 +120,14 @@
       <div class="slider-field"><label for="s-steps">스텝</label><div class="sl"><input type="number" id="s-steps" min="1" max="50" step="1" inputmode="numeric"><input type="range" data-link="s-steps" min="1" max="50" step="1" aria-label="스텝"></div></div>
       <div class="slider-field"><label for="s-scale">프롬프트 가이던스 <span class="hint">(scale)</span></label><div class="sl"><input type="number" id="s-scale" min="0" max="10" step="0.1" inputmode="decimal"><input type="range" data-link="s-scale" min="0" max="10" step="0.1" aria-label="프롬프트 가이던스"></div></div>
       <div class="field"><label for="s-seed">시드</label><div class="field-row"><input type="text" id="s-seed" inputmode="numeric" placeholder="비우면 컷마다 무작위" autocomplete="off"><button type="button" class="btn sm" id="btn-seed-rand">무작위 값</button><button type="button" class="btn sm ghost" id="btn-seed-clear">비우기</button></div></div>
-      <details class="more-opts"><summary>고급 설정</summary>
+      <details class="more-opts"><summary><span class="mo-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-settings"/></svg></span><span class="mo-t">고급 설정<small>가이던스 리스케일, 노이즈 스케줄</small></span></summary>
         <div class="slider-field"><label for="s-cfgRescale">프롬프트 가이던스 리스케일 <span class="hint">(cfg_rescale)</span></label><div class="sl"><input type="number" id="s-cfgRescale" min="0" max="1" step="0.02" inputmode="decimal"><input type="range" data-link="s-cfgRescale" min="0" max="1" step="0.02" aria-label="프롬프트 가이던스 리스케일"></div></div>
         <label>노이즈 스케줄
           <select id="s-noise"><option value="karras">karras</option><option value="exponential">exponential</option><option value="polyexponential">polyexponential</option></select>
         </label>
         <p class="note">가이던스가 높을수록 프롬프트를 더 강하게 따라요. 리스케일은 가이던스를 높였을 때 색이 타는 걸 줄여 줘요.</p>
       </details>
-      <div class="sub-title">요청 간격 (무작위)</div>
+      <div class="sec-sep">요청 간격 (무작위)</div>
       <div class="grid2">
         <label>최소 (초)<input type="number" id="s-delayMin" min="1" max="120" step="0.5" inputmode="decimal"></label>
         <label>최대 (초)<input type="number" id="s-delayMax" min="1" max="120" step="0.5" inputmode="decimal"></label>
@@ -270,7 +270,7 @@
         <label class="fmt-wt" hidden>캔버스 너비 (px)<input type="number" id="in-wwidth" min="690" max="1080" step="10" value="800" inputmode="numeric"></label>
         <label class="fmt-wt" hidden>목표 컷 수<input type="number" id="in-panels" min="1" max="60" value="12" inputmode="numeric"></label>
       </div>
-      <details class="more-opts" id="more-opts"><summary>범위와 추가 지시 (선택)</summary>
+      <details class="more-opts" id="more-opts"><summary><span class="mo-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-input"/></svg></span><span class="mo-t">범위와 추가 지시<small>선택 사항</small></span></summary>
         <label>범위<input type="text" id="in-range" placeholder="예: #1 ~ #2"></label>
         <label>추가 지시<textarea id="in-extra" rows="3" placeholder="예: 첫 페이지는 인물 소개 위주로."></textarea></label>
       </details>

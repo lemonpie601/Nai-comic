@@ -307,12 +307,20 @@ body.kb-open{padding-bottom:var(--s4)}
 .input-layout{display:grid;gap:var(--s4)}
 .script-card textarea{min-height:0;height:max(170px,calc(100dvh - 666px));font-size:16px;margin-top:0}
 .script-card .card-head .file-pick{margin:0}
-.more-opts{margin-top:var(--s3)}
-.more-opts>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;min-height:44px;font-size:14px;font-weight:650;color:var(--mut);cursor:pointer}
+.more-opts{margin-top:var(--s4);border-radius:var(--r-lg);background:var(--surface-2);box-shadow:var(--clay-in);padding:0 var(--s4)}
+.more-opts>summary{list-style:none;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:var(--s3);min-height:56px;cursor:pointer;color:var(--ink)}
 .more-opts>summary::-webkit-details-marker{display:none}
-.more-opts>summary::after{content:"";width:24px;height:24px;background:var(--arrow) center/11px no-repeat;transition:transform var(--t)}
+.more-opts>summary .mo-ic{display:grid;place-items:center;width:32px;height:32px;border-radius:10px;background:var(--surface);box-shadow:var(--clay-sm);color:var(--acc-text)}
+.more-opts>summary .mo-ic svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.more-opts>summary .mo-t{display:grid;gap:1px;font-size:14px;font-weight:750}
+.more-opts>summary .mo-t small{font-size:12px;font-weight:500;color:var(--mut)}
+.more-opts>summary::after{content:"";width:28px;height:28px;border-radius:50%;background:var(--surface) var(--arrow) center/11px no-repeat;box-shadow:var(--clay-sm);transition:transform var(--t) var(--ease)}
 .more-opts[open]>summary::after{transform:rotate(180deg)}
-.more-opts>label:first-of-type{margin-top:0}
+.more-opts[open]{padding-bottom:var(--s4)}
+.more-opts[open]>*:not(summary){animation:fold 200ms var(--ease)}
+.more-opts>summary+*{margin-top:0}
+.more-opts>summary+.slider-field,.more-opts>summary+label{margin-top:var(--s1)}
+.sec-sep{margin:var(--s5) 0 var(--s2);padding-top:var(--s4);border-top:1px solid var(--line);font-size:14px;font-weight:750;color:var(--ink)}
 
 /* =========================================================
    3. 컷 편집
