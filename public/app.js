@@ -1314,15 +1314,48 @@ function bindCharEvents() {
   });
 }
 
+/* ===== 대본 분량 추정 =====
+   장면 묘사 줄, [배경], [인서트] 줄을 한 컷으로 센다. 대사·효과음·캡션·연출 메모는 컷에 붙는다. */
+function estimateBeats(script) {
+  const lines = String(script || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  let beats = 0, scenes = 0, dlg = 0;
+  for (const l of lines) {
+    if (/^#\s*\d|^#{1,3}\s/.test(l)) { scenes++; continue; }
+    if (/^---+$/.test(l)) continue;
+    if (/^[—–-]{1,2}\s*.+\s*[—–-]{1,2}$/.test(l)) continue;           // — 효과음 —
+    if (/^\[(캡션|연출)/.test(l)) continue;
+    if (/^\[(배경|인서트)/.test(l)) { beats++; continue; }
+    if (/^[^"“:：]{1,20}(\([^)]*\))?\s*[:：]\s*["“]/.test(l)) { dlg++; continue; }   // 이름 (행동) : "대사"
+    beats++;
+  }
+  return { beats, scenes, dlg };
+}
+function pagesFor(beats) { return { lo: Math.max(1, Math.ceil(beats / 6)), hi: Math.max(1, Math.ceil(beats / 4.5)) }; }
+function updateBeatHint() {
+  const el = $('#beat-hint'); if (!el) return;
+  const e = estimateBeats(project.script);
+  if (!e.beats) { el.hidden = true; return; }
+  el.hidden = false; el.classList.remove('warn');
+  if (project.format === 'webtoon') {
+    el.textContent = `대본 기준 약 ${e.beats}컷${e.scenes ? ` · 장면 ${e.scenes}개` : ''} · 대사 ${e.dlg}줄. 목표 컷 수는 ${e.beats}개 이상을 권장해요.`;
+    if ((Number(project.panelCount) || 12) < e.beats * 0.85) el.classList.add('warn');
+  } else {
+    const r = pagesFor(e.beats);
+    el.textContent = `대본 기준 약 ${e.beats}컷${e.scenes ? ` · 장면 ${e.scenes}개` : ''} · 대사 ${e.dlg}줄 → ${r.lo === r.hi ? r.lo : `${r.lo}~${r.hi}`}페이지를 권장해요.`;
+    if ((Number(project.pageCount) || 2) < r.lo) el.classList.add('warn');
+  }
+}
+
 /* ===== 대본 입력 ===== */
 function bindInput() {
   const map = { 'in-script': 'script', 'in-pages': 'pageCount', 'in-panels': 'panelCount', 'in-range': 'range', 'in-extra': 'extra' };
   Object.entries(map).forEach(([id, k]) => {
     const el = $('#' + id); el.value = project[k] ?? '';
-    el.addEventListener('input', () => { project[k] = el.type === 'number' ? Number(el.value) : el.value; saveProject(); });
+    el.addEventListener('input', () => { project[k] = el.type === 'number' ? Number(el.value) : el.value; saveProject(); updateBeatHint(); });
   });
   const fmt = $('#in-format'); fmt.value = project.format;
-  fmt.addEventListener('change', () => { project.format = fmt.value; saveProject(); applyFormatUI(); });
+  fmt.addEventListener('change', () => { project.format = fmt.value; saveProject(); applyFormatUI(); updateBeatHint(); });
+  updateBeatHint();
   const ww = $('#in-wwidth'); ww.value = project.webtoonW;
   ww.addEventListener('change', async () => {
     const v = clamp(Math.round(Number(ww.value) || 800), 690, 1080); ww.value = v; project.webtoonW = v; saveProject();
@@ -1590,6 +1623,8 @@ PAGE RULES:
 - Match content to box shape: very wide = establishing/panorama/two-shot/speed; tall = full figure, falling, door, vertical tension; big box = key moment; small box = reaction/insert.
 - End each page on a hook (question, reaction, reveal) so the reader turns the page. Big reveals go at the top of a new page.
 - Split into roughly the requested page count. Every dialogue line in the requested range appears exactly once.
+- NEVER cram: each narration line, [배경] and [인서트] is its own panel. Never merge beats from different scenes into one panel, never put more than 3 dialogue lines in one panel, and never drop the last scene's beats to fit. If the beats do not fit the requested pages, ADD pages; the page count is a guide, panel integrity wins.
+- Spread panels evenly: 4-6 panels per page, the last page no more crowded than the others. Start a new scene at the top of a page or a new row when possible.
 
 Layouts (page 1500x2121; panel: WxH, shape):
 ${templateDescription()}`;
@@ -1604,7 +1639,7 @@ JSON schema:
 ${LLM_COMMON.replace('{NAMES}', names)}
 
 WEBTOON RULES:
-- One beat per panel; scrolling is time. Pace: short panels and tight gaps for fast exchanges, tall panels and long gaps for weight.
+- One beat per panel; scrolling is time. Each narration line, [배경] and [인서트] is its own panel; never merge beats from different scenes or drop later beats to hit the target count (it is a guide; add panels instead). Max 3 dialogue lines per panel. Pace: short panels and tight gaps for fast exchanges, tall panels and long gaps for weight.
 - "height" (ratio to width): s 0.55 quick reaction/insert, m 0.8 default, l 1.1 important moment, xl 1.5 reveal/big action/establishing (sparingly).
 - "gap_after": tight 40px continuous action, normal 120px default, long 400px time passing/tension/scene change/pause before reveal.
 - "border": true framed (ordinary beats); false borderless full-bleed (establishing, mood, emotion, effect panels). Use fadeBottom on the last panel of a scene before a long gap, or fadeTop on the first panel of the next scene, for smooth transitions.
@@ -1617,6 +1652,8 @@ function buildUserPrompt() {
   let s = project.format === 'webtoon'
     ? `[Target panels] ${project.panelCount || 12}\n[Canvas width] ${project.webtoonW || 800}px (vertical-scroll webtoon)\n`
     : `[Target pages] ${project.pageCount || 2}\n`;
+  const eb = estimateBeats(project.script);
+  if (eb.beats && !opt) s += `[Estimated beats in script] about ${eb.beats} panels, ${eb.scenes} scenes\n`;
   if (opt) s += `[Scene range] ${opt} (use only these scenes)\n`;
   if (ex) s += `[Extra instructions]\n${ex}\n`;
   return s + `\n[Script]\n${project.script}`;
@@ -1798,7 +1835,7 @@ function normalizePages(data) {
     return normalizeWebtoon(data);
   }
   if (!(data.pages || []).length && (data.panels || []).length) {   // 페이지 없이 컷만 왔으면 목표 페이지 수로 나눈다
-    const all = data.panels, n = Math.max(1, Math.min(Number(project.pageCount) || 1, all.length)), per = Math.ceil(all.length / n);
+    const all = data.panels, n = Math.max(1, Math.min(Math.max(Number(project.pageCount) || 1, Math.ceil(all.length / 6)), all.length)), per = Math.ceil(all.length / n);
     data = { pages: Array.from({ length: Math.ceil(all.length / per) }, (_, k) => ({ panels: all.slice(k * per, k * per + Math.min(per, 6)) })) };
   }
   const pages = (data.pages || []).map(pg => {
@@ -1823,6 +1860,15 @@ function normalizePages(data) {
 async function splitScript() {
   if (!(project.script || '').trim()) { setStatus('#split-status', '대본을 입력하세요.', true); return; }
   if (project.pages.length && !(await uiConfirm({ title: '새로 나누기', message: '기존 콘티와 생성된 이미지를 지우고 새로 나눕니다. 계속할까요?', okText: '새로 나누기', danger: true }))) return;
+  {
+    const e = estimateBeats(project.script), wt = project.format === 'webtoon';
+    const cur = wt ? (Number(project.panelCount) || 12) : (Number(project.pageCount) || 2);
+    const need = wt ? e.beats : pagesFor(e.beats).lo;
+    if (e.beats && cur < (wt ? Math.floor(e.beats * 0.85) : need)) {
+      const ok = await uiConfirm({ title: '분량이 모자라요', message: `대본이 약 ${e.beats}컷 분량인데 목표가 ${cur}${wt ? '컷' : '페이지'}이에요. 이대로면 뒤쪽 장면이 한 컷에 몰려 들어가요.\n\n${need}${wt ? '컷' : '페이지'}으로 늘려서 나눌까요?`, okText: `${need}${wt ? '컷' : '페이지'}으로 늘리기`, cancelText: '그대로 나누기' });
+      if (ok) { if (wt) { project.panelCount = need; $('#in-panels').value = need; } else { project.pageCount = need; $('#in-pages').value = need; } saveProject(); updateBeatHint(); }
+    }
+  }
   const btn = $('#btn-split'); btn.disabled = true;
   setStatus('#split-status', 'LLM에 요청 중... (최대 1~2분)');
   try {

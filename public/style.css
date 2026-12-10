@@ -834,3 +834,6 @@ body.sheet-pad .stage.zoomed{height:calc(100dvh - var(--top-h) - var(--safe-t) -
 .rowline:has(.tx:first-child) .tx{grid-column:1/2}
 .tag.kind{background:var(--acc-soft);color:var(--acc-text)}
 .sub .hint{font-weight:500;color:var(--faint)}
+
+.beat-hint{margin:-2px 2px 4px;font-size:13px;color:var(--muted)}
+.beat-hint.warn{color:var(--danger,#c2410c);font-weight:600}
