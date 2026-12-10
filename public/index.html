@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net data: blob:; img-src 'self' data: blob:; connect-src 'self' data: blob: https://image.novelai.net https://generativelanguage.googleapis.com https://api.anthropic.com https://api.openai.com https://openrouter.ai http://localhost:* http://127.0.0.1:*; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https:; font-src 'self' https: data: blob:; img-src 'self' data: blob:; connect-src 'self' data: blob: https: http://localhost:* http://127.0.0.1:*; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>콘티툰 - 콘티를 만화 페이지로</title>
 <meta name="description" content="콘티 대본을 컷으로 나누고 NovelAI로 컷 이미지를 만들어 페이지 만화나 세로 웹툰으로 배치하는 도구">
@@ -153,7 +153,7 @@
           </select>
         </label>
         <label id="lbl-llmBase">Base URL<input type="url" id="s-llmBase" placeholder="https://localhost:1234/v1" spellcheck="false"></label>
-        <p class="note" id="note-llmBase">보안 설정(CSP) 때문에 키는 정해진 주소로만 보낼 수 있어요. 직접 입력은 내 컴퓨터(localhost, 127.0.0.1)에서 돌리는 모델만 돼요. 다른 서버를 쓰려면 public/_headers와 index.html의 connect-src에 그 주소를 추가하세요.</p>
+        <p class="note" id="note-llmBase">https 주소면 어디든 쓸 수 있고, 내 컴퓨터에서 돌리는 모델(http://localhost, 127.0.0.1)도 돼요.</p>
       </div>
       <div class="field secret"><label for="s-llmKey">API 키</label><div class="field-row"><input type="password" id="s-llmKey" autocomplete="off" spellcheck="false"><button type="button" class="icon-btn" data-reveal="s-llmKey" aria-label="키 보기"><svg aria-hidden="true"><use href="#i-eye"/></svg></button></div></div>
       <p class="note" id="llm-keyhelp"></p>
@@ -339,10 +339,15 @@
         </div>
       </div>
       <div class="stage" id="stage"><div id="compose"></div></div>
+      <div class="gen-chip" id="gen-chip" hidden></div>
       <div class="tool-pill" role="toolbar" aria-label="배치 도구">
+        <button type="button" class="tool add-toggle" id="btn-add-menu" aria-haspopup="true" aria-expanded="false" aria-controls="add-group" title="추가"><svg aria-hidden="true"><use href="#i-plus"/></svg><span>추가</span></button>
+        <div class="add-group" id="add-group">
         <button type="button" class="tool" data-pact="add-bubble" title="말풍선 추가"><svg aria-hidden="true"><use href="#i-bubble"/></svg><span>말풍선</span></button>
         <button type="button" class="tool" data-pact="add-sfx" title="효과음 추가"><svg aria-hidden="true"><use href="#i-sfx"/></svg><span>효과음</span></button>
         <button type="button" class="tool" data-pact="add-cap" title="캡션 추가"><svg aria-hidden="true"><use href="#i-caption"/></svg><span>캡션</span></button>
+        </div>
+        <button type="button" class="tool gen-mini" id="btn-gen-mini" aria-label="없는 컷 생성"><span class="gm-fill" id="gm-fill"></span><svg aria-hidden="true"><use href="#i-play"/></svg><span class="gm-txt" id="gm-txt">생성</span></button>
         <span class="tool-sep" aria-hidden="true"></span>
         <button type="button" class="tool icon" data-hist="undo" title="실행 취소 (Ctrl Z)" aria-label="실행 취소" disabled><svg aria-hidden="true"><use href="#i-undo"/></svg></button>
         <button type="button" class="tool icon" data-hist="redo" title="다시 실행 (Ctrl Shift Z)" aria-label="다시 실행" disabled><svg aria-hidden="true"><use href="#i-redo"/></svg></button>
@@ -360,6 +365,7 @@
         <div class="sel-box" id="selbox-0"></div>
         <div class="page-tools" id="page-tools">
           <div class="sub-title">페이지 도구</div>
+          <div class="m-gen-slot" id="m-gen-slot"></div>
           <label>기본 효과음 폰트<select id="s-sfxFont"></select></label>
           <details class="crop-wrap"><summary>컷 이미지 위치 맞추기</summary><div class="crop-list" id="crop-list"></div></details>
           <div class="row-btns">

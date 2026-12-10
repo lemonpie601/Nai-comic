@@ -907,3 +907,29 @@ label > .stepper{display:flex;width:max-content;margin-top:6px}
   .gen-btns #btn-stop{background:var(--field);box-shadow:var(--clay-in);border-radius:14px;color:var(--ink)}
   .gen-btns #btn-stop:not(:disabled){background:var(--danger-soft);color:var(--danger);box-shadow:var(--clay-sm)}
 }
+
+/* 도구 막대: 추가 묶음과 폰용 생성 버튼 */
+.add-toggle,.gen-mini,.gen-chip{display:none}
+.add-group{display:contents}
+.m-gen-slot:empty{display:none}
+@media (max-width:599px){
+  #sec-gen.m-docked{display:none}
+  .add-toggle{display:flex}
+  .add-toggle.on{background:var(--field);box-shadow:var(--clay-in)}
+  .add-group{display:none;position:absolute;left:0;bottom:calc(100% + 10px);padding:6px;gap:2px;border-radius:20px;background:var(--surface);box-shadow:var(--clay-lift);transform-origin:bottom left}
+  .add-group.open{display:flex;animation:addPop 200ms var(--spring)}
+  @keyframes addPop{from{opacity:0;transform:translateY(6px) scale(.94)}to{opacity:1;transform:none}}
+  .gen-mini{display:flex;position:relative;overflow:hidden;flex-direction:row;gap:6px;min-width:96px;padding:0 16px;margin:0 4px;border-radius:16px;background:var(--acc);color:var(--acc-ink,#fff);font-size:14px;font-weight:800;box-shadow:var(--clay-sm)}
+  .gen-mini svg{width:18px;height:18px;fill:currentColor;stroke:none;position:relative}
+  .gen-mini .gm-txt{position:relative;display:inline!important}
+  .gen-mini .gm-fill{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(255,255,255,.22);transition:width 360ms var(--ease)}
+  .gen-mini.run{background:var(--ink);color:var(--surface)}
+  .gen-mini:disabled{opacity:.5}
+  .gen-chip{position:fixed;z-index:31;left:50%;transform:translateX(-50%);bottom:calc(var(--tab-h) + var(--safe-b) + 14px + 70px);max-width:calc(100vw - 40px);padding:6px 14px;border-radius:99px;background:var(--surface);box-shadow:var(--clay-sm);font-size:12px;font-weight:650;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .gen-chip:not([hidden]){display:block}
+  .gen-chip.err{color:var(--danger)}
+  .m-gen-slot{display:grid;gap:8px;margin:4px 0 12px}
+  .m-gen-slot #btn-gen-all{justify-self:start;gap:6px}
+  .m-gen-slot #btn-gen-all svg{width:16px;height:16px}
+  .m-gen-slot .queue{max-height:38dvh}
+}

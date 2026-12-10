@@ -3567,3 +3567,54 @@ function setBarHidden(v) { barHidden = v; const top = $('.top'); if (top) top.cl
     }
   }, true);
 })();
+
+
+/* ===== 폰: 생성 버튼을 아래 도구 막대에 합친다 =====
+   추가(말풍선·효과음·캡션)는 + 하나로 모으고, 빈 자리에 생성/중지 버튼을 둔다.
+   컷 목록과 전체 다시 생성은 ⋯(페이지 도구) 안으로 옮긴다. */
+(function phoneGenDock() {
+  const mq = matchMedia('(max-width: 599px)');
+  const addBtn = $('#btn-add-menu'), group = $('#add-group'), mini = $('#btn-gen-mini');
+  const fill = $('#gm-fill'), txt = $('#gm-txt'), chip = $('#gen-chip');
+  if (!addBtn || !mini) return;
+  const setAdd = open => { group.classList.toggle('open', open); addBtn.setAttribute('aria-expanded', String(open)); addBtn.classList.toggle('on', open); };
+  addBtn.addEventListener('click', e => { e.stopPropagation(); setAdd(!group.classList.contains('open')); });
+  group.addEventListener('click', e => { if (e.target.closest('[data-pact]')) setTimeout(() => setAdd(false), 0); });
+  document.addEventListener('pointerdown', e => { if (group.classList.contains('open') && !e.target.closest('#add-group,#btn-add-menu')) setAdd(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && group.classList.contains('open')) { setAdd(false); addBtn.focus(); } });
+
+  mini.addEventListener('click', () => { if (running) $('#btn-stop').click(); else $('#btn-gen').click(); });
+  const sync = () => {
+    const w = parseFloat($('#progress-bar').style.width) || 0;
+    fill.style.width = running ? w + '%' : '0%';
+    const sum = ($('#queue-sum') && $('#queue-sum').textContent || '').match(/(\d+)\s*\/\s*(\d+)/);
+    mini.classList.toggle('run', running);
+    mini.querySelector('use').setAttribute('href', running ? '#i-stop' : '#i-play');
+    txt.textContent = running ? (sum ? `${sum[1]}/${sum[2]}` : '중지') : '생성';
+    mini.setAttribute('aria-label', running ? '생성 중지' : '없는 컷 생성');
+    const st = $('#gen-status'), msg = (st && st.textContent || '').trim();
+    const show = mq.matches && (running || (st && st.classList.contains('err'))) && msg;
+    chip.hidden = !show; if (show) { chip.textContent = msg; chip.classList.toggle('err', st.classList.contains('err')); }
+  };
+  const ob = new MutationObserver(sync);
+  ['#progress-bar', '#btn-stop', '#gen-status', '#queue-sum'].forEach(sel => { const el = $(sel); if (el) ob.observe(el, { attributes: true, childList: true, characterData: true, subtree: true }); });
+
+  // 컷 목록·전체 다시 생성 위치 옮기기
+  const slot = $('#m-gen-slot'), card = $('#sec-gen'), qw = $('#queue-wrap'), all = $('#btn-gen-all');
+  const qHome = qw.parentNode, qNext = qw.nextSibling, aHome = all.parentNode, aNext = all.nextSibling;
+  const place = () => {
+    if (mq.matches) {
+      slot.append(qw, all); all.classList.add('btn', 'sm'); all.classList.remove('icon-btn');
+      if (!all.querySelector('.lbl')) all.insertAdjacentHTML('beforeend', '<span class="lbl">전체 다시 생성</span>'); all.querySelector('svg').classList.add('bi');
+      qw.open = true;
+    } else {
+      qHome.insertBefore(qw, qNext); aHome.insertBefore(all, aNext);
+      all.classList.remove('btn', 'sm'); all.classList.add('icon-btn'); all.querySelector('svg').classList.remove('bi'); const l = all.querySelector('.lbl'); if (l) l.remove();
+      setAdd(false);
+    }
+    card.classList.toggle('m-docked', mq.matches);
+    sync();
+  };
+  mq.addEventListener ? mq.addEventListener('change', place) : mq.addListener(place);
+  place();
+})();
