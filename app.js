@@ -1,0 +1,1185 @@
+const DEFAULTS_TEXT = {
+ "STYLE": "1.2::artist:zhibuji_loom::, ::artist:ugonba_(howatoro)::,1.15::artist:seeshin_see::, 0.73::artist:chamuring::, 1.07::artist:nailiu mashu::,  0.92::artist:aaak 00000 ::, 0.42::artist:qi dongye yu::, 1.12::artist:duckchuni::,0.62::artist:evodtonaeco::, 0.81::artist:pigeon666 ::, 1.15::artist:chanoo_artz::,0.72::artist:ohta guk hip::, 0.61::artist:runa (nori31291404)::,1.05::artist:hwan_(mob_hwan)::,\n\n-2::artist:collaboration::, year 2026, year 2025, year 2024, 1.2::game cg, detailed line::, high detail, masterpiece, best quality, very aesthetic, -1::eye highlight::, ::pale colors::, muted colors",
+ "NEG": "nsfw, Bad illustration,multiple view,artist collaboration,negative space, blank page, text, logo, watermark, too many watermarks, reference, signature, artist name, subtitles, captions, dated, chibi, artistic error, scan artifacts, jpeg artifacts, aliasing, 1.2::film grain::, heavy film grain, dithering, chromatic aberration, digital dissolve, halftone, screentone, artist:xinzoruo, artist:milkpanda, artist:kurukurumagical, artist collaboration, one-hour drawing challenge, mutated, mutation, deformed, distorted, disfigured, bad anatomy, unnatural hair, bad face, mob face, cloned face, distorted face, poorly drawn face, ugly, bad eyes, empty eyes, extra eyes, lazy eye, asymmetrical eyes, cross-eyed, bad proportions, wrong body proportions, unrealistic proportions, distorted body, long neck, wrong head size, bad limbs, missing limbs, extra limbs, amputee, bad arm, bad hands, malformed hands, poorly drawn hands, bad hand structure, extra digits, fewer digits, extra fingers, fused fingers, bad leg, extra leg, distorted composition, bad perspective, multiple views, disorganized colors, unrealistic colors, unfinished, incomplete, displeasing, very displeasing, unsatisfactory, inadequate, deficient, subpar, poor, blurry, lowres, duplicate, worst quality, bad quality, messy details, fewer details, bad portrait, bad illustration, awkward, bad posture, Broken glass, underarm hair, blunt bangs, 1.2::Paper texture, gritty texture,oil painting::,no nipples, oekaki,Dark brown nipples,minigirl,miniboy,::thick eyebrows::,Thin eyelashes, yellow tint, blurry eyes,flower,green skin, unfinished, realistic eyelashes, light eyes, speech bubble",
+ "JIN": "1boy, young man, slim but toned build, teal-green hair, messy medium-length hair, bangs falling over the eyes, 1.3::pair of small white horns growing through the hair::, sharp narrow eyes, amber eyes, slit pupils, pointed ears, 1.4::long thick dragon tail::, teal scales on the tail, 1.3::faded teal outer coat worn open over a white jeogori::, sleeves rolled up, loose white jeogori, cloth sash belt, loose dark baji pants tied at the ankles",
+ "YU": "1child, toddler, small and chubby, short fluffy yellow hair, ahoge, big round golden eyes, round cheeks, rosy cheeks, 1.4::small dragon wings on the back::, golden wing membrane, small padded yellow jeogori, oversized sleeves, red ribbon at the waist, short baji pants, barefoot",
+ "HAUN": "1boy, young adult man, lanky build, black hair tied in a low topknot, loose strands around the face, gentle drooping eyes, dark brown eyes, ink smudge on the cheek, black gat hat, grey dopo robe, ink-stained sleeves, white jeogori, brush case strapped to the back"
+};
+'use strict';
+/* ===== 상수 / 기본값 ===== */
+const PAGE_W = 1500, PAGE_H = 2121;
+const LS_SETTINGS = 'naiComic.settings.v1';
+const LS_PROJECT = 'naiComic.project.v1';
+const MAX_AREA = 1048576;
+
+const DEFAULT_SETTINGS = () => ({
+  naiKey: '', naiModel: 'nai-diffusion-5-full', steps: 23, scale: 5, sampler: 'k_euler_ancestral',
+  naiMode: 'proxy',
+  llmProvider: 'anthropic',
+  llm: {
+    anthropic: { key: '', model: 'claude-sonnet-4-5' },
+    openai: { key: '', model: 'gpt-4.1' },
+    gemini: { key: '', model: 'gemini-2.5-pro' },
+    openrouter: { key: '', model: 'openrouter/auto' },
+    custom: { key: '', model: '', base: '' },
+  },
+  style: DEFAULTS_TEXT.STYLE,
+  neg: DEFAULTS_TEXT.NEG,
+  chars: [
+    { name: '진', prompt: DEFAULTS_TEXT.JIN },
+    { name: '유', prompt: DEFAULTS_TEXT.YU },
+    { name: '하운', prompt: DEFAULTS_TEXT.HAUN },
+  ],
+  demo: false,
+});
+
+/* ===== 페이지 템플릿 (1500x2121, 바깥 여백 90, 간격 30) ===== */
+function rowsLayout(rows) {
+  const X0 = 90, X1 = 1410, Y0 = 90, Y1 = 2031, G = 30;
+  const totalH = (Y1 - Y0) - G * (rows.length - 1);
+  const sumH = rows.reduce((a, r) => a + r.h, 0);
+  const boxes = [];
+  let y = Y0;
+  rows.forEach((r, ri) => {
+    const h = ri === rows.length - 1 ? Y1 - y : Math.round(totalH * r.h / sumH);
+    const totalW = (X1 - X0) - G * (r.cols.length - 1);
+    const sumW = r.cols.reduce((a, c) => a + c, 0);
+    let x = X0;
+    r.cols.forEach((c, ci) => {
+      const w = ci === r.cols.length - 1 ? X1 - x : Math.round(totalW * c / sumW);
+      boxes.push([x, y, x + w, y + h]);
+      x += w + G;
+    });
+    y += h + G;
+  });
+  return boxes;
+}
+const TEMPLATES = {
+  p6a: { name: '6컷 (와이드-2-2-와이드)', boxes: [[90,110,1410,560],[90,590,900,1110],[930,590,1410,1110],[90,1140,620,1560],[650,1140,1410,1560],[90,1590,1410,2030]] },
+  p5a: { name: '5컷 (큰 컷 + 3 + 와이드)', boxes: [[90,110,1410,1000],[90,1030,560,1500],[590,1030,1000,1500],[1030,1030,1410,1500],[90,1530,1410,2030]] },
+  p5b: { name: '5컷 (와이드-3-와이드 세트)', boxes: rowsLayout([{h:1,cols:[1]},{h:1.15,cols:[1,1,1]},{h:1,cols:[1]}]) },
+  p4a: { name: '4컷 (와이드-2-와이드)', boxes: rowsLayout([{h:1,cols:[1]},{h:1.25,cols:[1,1]},{h:1,cols:[1]}]) },
+  p4b: { name: '4컷 (2x2 격자)', boxes: rowsLayout([{h:1,cols:[1,1]},{h:1,cols:[1,1]}]) },
+  s4:  { name: '4컷 (절반 페이지 스플래시 + 3)', boxes: rowsLayout([{h:2.4,cols:[1]},{h:1,cols:[1,1,1]}]) },
+  p3a: { name: '3컷 (가로 3단)', boxes: rowsLayout([{h:1,cols:[1]},{h:1,cols:[1]},{h:1,cols:[1]}]) },
+  p3b: { name: '3컷 (큰 컷 + 2)', boxes: rowsLayout([{h:1.6,cols:[1]},{h:1,cols:[1,1]}]) },
+  p2a: { name: '2컷 (위아래)', boxes: rowsLayout([{h:1,cols:[1]},{h:1,cols:[1]}]) },
+};
+const boxW = b => b[2] - b[0], boxH = b => b[3] - b[1];
+
+function panelSize(layoutId, idx) {
+  const t = TEMPLATES[layoutId] || TEMPLATES.p6a;
+  const b = t.boxes[idx] || t.boxes[0];
+  const ar = boxW(b) / boxH(b);
+  let w = Math.sqrt(MAX_AREA * ar), h = w / ar;
+  w = Math.max(64, Math.round(w / 64) * 64);
+  h = Math.max(64, Math.round(h / 64) * 64);
+  while (w * h > MAX_AREA) { if (w / h >= ar) w -= 64; else h -= 64; }
+  return { w, h };
+}
+
+/* ===== 유틸 ===== */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Math.random().toString(36).slice(2, 10);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+function hashStr(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+function rng(seed) { let a = seed >>> 0; return () => { a += 0x6D2B79F5; let t = a; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+/* ===== 상태 ===== */
+let settings = loadSettings();
+let project = loadProject();
+const imgCache = new Map();   // panelId -> {img, url, seed}
+let sel = null;               // {pi, id}
+let running = false, abortFlag = false;
+
+function loadSettings() {
+  const d = DEFAULT_SETTINGS();
+  try {
+    const s = JSON.parse(localStorage.getItem(LS_SETTINGS) || 'null');
+    if (s) {
+      const m = Object.assign(d, s);
+      m.llm = Object.assign(d.llm, s.llm || {});
+      Object.keys(d.llm).forEach(k => { m.llm[k] = Object.assign(DEFAULT_SETTINGS().llm[k], (s.llm || {})[k] || {}); });
+      if (!Array.isArray(m.chars)) m.chars = DEFAULT_SETTINGS().chars;
+      return m;
+    }
+  } catch (e) { /* ignore */ }
+  return d;
+}
+const saveSettings = () => { try { localStorage.setItem(LS_SETTINGS, JSON.stringify(settings)); } catch (e) { console.warn(e); } };
+
+function newProject() {
+  return { id: uid(), script: '', pageCount: 2, range: '', extra: '', folder: '', pages: [] };
+}
+function loadProject() {
+  try { const p = JSON.parse(localStorage.getItem(LS_PROJECT) || 'null'); if (p && Array.isArray(p.pages)) return p; } catch (e) { /* ignore */ }
+  return newProject();
+}
+const saveProjectNow = () => { try { localStorage.setItem(LS_PROJECT, JSON.stringify(project)); } catch (e) { console.warn(e); } };
+const saveProject = debounce(saveProjectNow, 300);
+
+/* ===== IndexedDB ===== */
+let dbp = null;
+function idb() {
+  if (!dbp) dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('nai-comic', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('images');
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+  return dbp;
+}
+async function idbOp(mode, fn) {
+  const db = await idb();
+  return new Promise((res, rej) => {
+    const tx = db.transaction('images', mode);
+    const req = fn(tx.objectStore('images'));
+    tx.oncomplete = () => res(req && req.result);
+    tx.onerror = () => rej(tx.error);
+  });
+}
+const idbPut = (k, v) => idbOp('readwrite', s => s.put(v, k));
+const idbGet = k => idbOp('readonly', s => s.get(k));
+const idbDel = k => idbOp('readwrite', s => s.delete(k));
+async function idbClearAll() { return idbOp('readwrite', s => s.clear()); }
+const imgKey = pid => project.id + ':' + pid;
+
+async function setPanelImage(panel, blob, seed) {
+  const old = imgCache.get(panel.id);
+  if (old) URL.revokeObjectURL(old.url);
+  const url = URL.createObjectURL(blob);
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  imgCache.set(panel.id, { img, url, seed });
+  panel.seed = seed;
+}
+async function loadStoredImages() {
+  for (const pg of project.pages) for (const p of pg.panels) {
+    try {
+      const rec = await idbGet(imgKey(p.id));
+      if (rec && rec.blob) await setPanelImage(p, rec.blob, rec.seed);
+    } catch (e) { console.warn(e); }
+  }
+}
+async function clearProjectImages() {
+  for (const pg of project.pages) for (const p of pg.panels) { try { await idbDel(imgKey(p.id)); } catch (e) { /* ignore */ } }
+  imgCache.forEach(v => URL.revokeObjectURL(v.url));
+  imgCache.clear();
+}
+
+/* ===== 폰트 ===== */
+const fontLoaded = new Set();
+async function ensureFonts(text) {
+  const chars = Array.from(new Set(Array.from(text || ''))).filter(c => !fontLoaded.has(c)).join('');
+  if (!chars) return false;
+  Array.from(chars).forEach(c => fontLoaded.add(c));
+  try {
+    await Promise.all([document.fonts.load('400 32px "Noto Sans KR"', chars), document.fonts.load('900 80px "Noto Sans KR"', chars)]);
+  } catch (e) { /* offline fallback */ }
+  return true;
+}
+const FONT = w => `${w} SIZEpx "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif`;
+const fontStr = (w, size) => FONT(w).replace('SIZE', Math.round(size));
+
+/* ===== 오버레이 레이아웃 계산 ===== */
+const meas = document.createElement('canvas').getContext('2d');
+function wrapText(text, font, maxW) {
+  meas.font = font;
+  const out = [];
+  String(text).split('\n').forEach(para => {
+    let cur = '';
+    for (const ch of Array.from(para)) {
+      if (cur && meas.measureText(cur + ch).width > maxW) { out.push(cur); cur = ch.trim() === '' ? '' : ch; } else cur += ch;
+    }
+    out.push(cur);
+  });
+  return out;
+}
+function bubbleLayout(ov) {
+  const fs = ov.size || 32, lh = fs * 1.35;
+  const font = fontStr(400, fs);
+  const hasNl = String(ov.text).includes('\n');
+  const lines = wrapText(ov.text, font, hasNl ? 2000 : fs * 12);
+  meas.font = font;
+  const tw = Math.max(20, ...lines.map(l => meas.measureText(l).width));
+  const th = lines.length * lh;
+  return { lines, fs, lh, font, bw: tw * 1.28 + 54, bh: th * 1.3 + 40, th };
+}
+function sfxLayout(ov) {
+  const fs = ov.size || 80, font = fontStr(900, fs);
+  const lines = String(ov.text).split('\n');
+  meas.font = font;
+  const tw = Math.max(10, ...lines.map(l => meas.measureText(l).width));
+  return { lines, fs, font, lh: fs * 1.15, w: tw + fs * 0.2, h: lines.length * fs * 1.15 };
+}
+function capLayout(ov) {
+  const fs = ov.size || 26, font = fontStr(400, fs);
+  const lines = wrapText(ov.text, font, fs * 16);
+  meas.font = font;
+  const tw = Math.max(10, ...lines.map(l => meas.measureText(l).width));
+  return { lines, fs, font, lh: fs * 1.35, w: tw + 30, h: lines.length * fs * 1.35 + 18 };
+}
+
+/* ===== 오버레이 생성 / 동기화 ===== */
+function panelBox(pg, i) { const t = TEMPLATES[pg.layout] || TEMPLATES.p6a; return t.boxes[i]; }
+
+function placeBubble(pg, pi, panel, di, k, hasCap) {
+  const b = panelBox(pg, pi); if (!b) return { x: 300, y: 300, tx: 300, ty: 400 };
+  const d = panel.dialogue[di];
+  const L = bubbleLayout({ text: d.text, size: 32 });
+  const pw = boxW(b), ph = boxH(b);
+  const minX = b[0] + 24 + L.bw / 2, maxX = Math.max(minX, b[2] - 24 - L.bw / 2);
+  const t = k <= 1 ? 0.3 : di / (k - 1);
+  const x = minX + (maxX - minX) * (k <= 1 ? 0.3 : t * 0.85);
+  const top = b[1] + 24 + (hasCap ? 50 : 0) + L.bh / 2;
+  const y = clamp(top + di * L.bh * 0.72, top, Math.max(top, b[3] - 24 - L.bh / 2));
+  const pcx = (b[0] + b[2]) / 2;
+  const tx = clamp(x + (pcx - x) * 0.25, b[0] + 20, b[2] - 20);
+  const ty = clamp(y + L.bh / 2 + Math.min(110, ph * 0.18), b[1] + 20, b[3] - 20);
+  return { x: Math.round(x), y: Math.round(y), tx: Math.round(tx), ty: Math.round(ty) };
+}
+
+function syncOverlays(pi) {
+  const pg = project.pages[pi]; if (!pg) return;
+  pg.overlays = pg.overlays || [];
+  const want = new Set();
+  const gone = new Set(pg.deletedKeys || []);
+  pg.panels.forEach((p, qi) => {
+    const hasCap = !!(p.caption && p.caption.trim());
+    const dl = p.dialogue.filter(d => d.text && d.text.trim());
+    p.dialogue.forEach((d, di) => {
+      if (!d.text || !d.text.trim()) return;
+      const key = `${p.id}|d|${di}`; if (gone.has(key)) return; want.add(key);
+      let ov = pg.overlays.find(o => o.key === key);
+      if (ov) { ov.text = d.text; ov.speaker = d.speaker || ''; }
+      else {
+        const pos = placeBubble(pg, qi, p, di, p.dialogue.length, hasCap);
+        pg.overlays.push({ id: uid(), key, type: 'bubble', text: d.text, speaker: d.speaker || '', size: 32, ...pos });
+      }
+    });
+    (p.sfx || []).forEach((s, si) => {
+      if (!s.text || !s.text.trim()) return;
+      const key = `${p.id}|s|${si}`; if (gone.has(key)) return; want.add(key);
+      let ov = pg.overlays.find(o => o.key === key);
+      if (ov) ov.text = s.text;
+      else {
+        const b = panelBox(pg, qi) || [100, 100, 600, 600], r = rng(hashStr(key));
+        const size = Math.round(clamp(Math.min(boxW(b), boxH(b)) * 0.16, 50, 120));
+        pg.overlays.push({ id: uid(), key, type: 'sfx', text: s.text, size,
+          x: Math.round(b[0] + boxW(b) * (0.25 + 0.5 * r())), y: Math.round(b[3] - boxH(b) * (0.18 + 0.12 * si)),
+          rot: Math.round((r() * 16 - 8) * 10) / 10 });
+      }
+    });
+    if (hasCap && !gone.has(`${p.id}|c`)) {
+      const key = `${p.id}|c`; want.add(key);
+      let ov = pg.overlays.find(o => o.key === key);
+      if (ov) ov.text = p.caption;
+      else {
+        const b = panelBox(pg, qi) || [100, 100, 600, 600];
+        pg.overlays.push({ id: uid(), key, type: 'caption', text: p.caption, size: 26, x: b[0] + 3, y: b[1] + 3 });
+      }
+    }
+  });
+  pg.overlays = pg.overlays.filter(o => !o.key || want.has(o.key));
+  if (sel && sel.pi === pi && !pg.overlays.find(o => o.id === sel.id)) sel = null;
+}
+function resetOverlays(pi) {
+  const pg = project.pages[pi];
+  pg.overlays = (pg.overlays || []).filter(o => !o.key);
+  pg.deletedKeys = [];
+  syncOverlays(pi);
+}
+
+/* ===== 페이지 렌더링 ===== */
+function drawPage(ctx, pi, edit) {
+  const pg = project.pages[pi];
+  ctx.save();
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, PAGE_W, PAGE_H);
+  const t = TEMPLATES[pg.layout] || TEMPLATES.p6a;
+  pg.panels.forEach((p, i) => {
+    const b = t.boxes[i]; if (!b) return;
+    const w = boxW(b), h = boxH(b);
+    const im = imgCache.get(p.id);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(b[0], b[1], w, h); ctx.clip();
+    if (im) {
+      const iw = im.img.naturalWidth, ih = im.img.naturalHeight;
+      const s = Math.max(w / iw, h / ih);
+      const dw = iw * s, dh = ih * s;
+      const ox = (dw - w) * clamp(p.cropX ?? 0.5, 0, 1), oy = (dh - h) * clamp(p.cropY ?? 0.5, 0, 1);
+      ctx.drawImage(im.img, b[0] - ox, b[1] - oy, dw, dh);
+    } else {
+      ctx.fillStyle = '#e6e6e2'; ctx.fillRect(b[0], b[1], w, h);
+      if (edit) {
+        ctx.fillStyle = '#999'; ctx.font = fontStr(400, 40); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(`${i + 1}컷 (이미지 없음)`, b[0] + w / 2, b[1] + h / 2);
+      }
+    }
+    ctx.restore();
+    ctx.strokeStyle = '#000'; ctx.lineWidth = 6; ctx.lineJoin = 'miter';
+    ctx.strokeRect(b[0] + 3, b[1] + 3, w - 6, h - 6);
+  });
+  const rank = { sfx: 0, caption: 1, bubble: 2 };
+  const ovs = (pg.overlays || []).slice().sort((a, b) => rank[a.type] - rank[b.type]);
+  ovs.forEach(ov => drawOverlay(ctx, ov, edit, !!(sel && sel.pi === pi && sel.id === ov.id)));
+  ctx.restore();
+}
+
+function drawOverlay(ctx, ov, edit, selected) {
+  ctx.save();
+  if (ov.type === 'bubble') {
+    const L = bubbleLayout(ov);
+    const a = L.bw / 2, b = L.bh / 2, cx = ov.x, cy = ov.y;
+    const dx = ov.tx - cx, dy = ov.ty - cy, D = Math.hypot(dx, dy);
+    ctx.lineJoin = 'round'; ctx.lineWidth = 4; ctx.strokeStyle = '#000'; ctx.fillStyle = '#fff';
+    let dirx = 0, diry = 1, r = 0;
+    const hasTail = D > 1;
+    if (hasTail) {
+      dirx = dx / D; diry = dy / D;
+      r = (a * b) / Math.sqrt((b * dirx) ** 2 + (a * diry) ** 2);
+    }
+    const showTail = hasTail && D > r + 8;
+    const px = -diry, py = dirx;
+    if (showTail) {
+      ctx.beginPath(); ctx.moveTo(cx + px * 16, cy + py * 16); ctx.lineTo(ov.tx, ov.ty); ctx.lineTo(cx - px * 16, cy - py * 16); ctx.closePath();
+      ctx.fill(); ctx.stroke();
+    }
+    ctx.beginPath(); ctx.ellipse(cx, cy, a, b, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    if (showTail) {
+      const we = Math.max(3, 16 * (1 - r / D) - 3.5);
+      const e1x = cx + dirx * (r - 6), e1y = cy + diry * (r - 6), e2x = cx + dirx * (r + 2.5), e2y = cy + diry * (r + 2.5);
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.moveTo(e1x + px * (we + 1), e1y + py * (we + 1)); ctx.lineTo(e2x + px * we, e2y + py * we);
+      ctx.lineTo(e2x - px * we, e2y - py * we); ctx.lineTo(e1x - px * (we + 1), e1y - py * (we + 1)); ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = '#000'; ctx.font = L.font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const y0 = cy - (L.lines.length - 1) * L.lh / 2;
+    L.lines.forEach((l, i) => ctx.fillText(l, cx, y0 + i * L.lh));
+    if (edit) {
+      if (ov.speaker) { ctx.font = fontStr(400, 20); ctx.fillStyle = '#c33'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillText(ov.speaker, cx - a + 8, cy - b - 6); }
+      if (selected) {
+        ctx.setLineDash([8, 6]); ctx.strokeStyle = '#2a6fdb'; ctx.lineWidth = 3; ctx.strokeRect(cx - a - 6, cy - b - 6, a * 2 + 12, b * 2 + 12); ctx.setLineDash([]);
+        ctx.beginPath(); ctx.arc(ov.tx, ov.ty, 14, 0, Math.PI * 2); ctx.fillStyle = '#2a6fdb'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.stroke();
+      }
+    }
+  } else if (ov.type === 'sfx') {
+    const L = sfxLayout(ov);
+    ctx.translate(ov.x, ov.y); ctx.rotate((ov.rot || 0) * Math.PI / 180);
+    ctx.font = L.font; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(6, L.fs * 0.11); ctx.strokeStyle = '#fff'; ctx.fillStyle = '#000';
+    const y0 = -(L.lines.length - 1) * L.lh / 2;
+    L.lines.forEach((l, i) => { ctx.strokeText(l, 0, y0 + i * L.lh); ctx.fillText(l, 0, y0 + i * L.lh); });
+    if (edit && selected) { ctx.setLineDash([8, 6]); ctx.strokeStyle = '#2a6fdb'; ctx.lineWidth = 3; ctx.strokeRect(-L.w / 2 - 8, -L.h / 2 - 8, L.w + 16, L.h + 16); }
+  } else if (ov.type === 'caption') {
+    const L = capLayout(ov);
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3;
+    ctx.fillRect(ov.x, ov.y, L.w, L.h); ctx.strokeRect(ov.x, ov.y, L.w, L.h);
+    ctx.fillStyle = '#000'; ctx.font = L.font; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    L.lines.forEach((l, i) => ctx.fillText(l, ov.x + 15, ov.y + 9 + L.lh / 2 + i * L.lh));
+    if (edit && selected) { ctx.setLineDash([8, 6]); ctx.strokeStyle = '#2a6fdb'; ctx.lineWidth = 3; ctx.strokeRect(ov.x - 6, ov.y - 6, L.w + 12, L.h + 12); }
+  }
+  ctx.restore();
+}
+
+function hitTest(pi, x, y) {
+  const pg = project.pages[pi];
+  // 선택된 말풍선의 꼬리 핸들 우선
+  if (sel && sel.pi === pi) {
+    const so = (pg.overlays || []).find(o => o.id === sel.id);
+    if (so && so.type === 'bubble' && Math.hypot(x - so.tx, y - so.ty) <= 30) return { ov: so, part: 'tail' };
+  }
+  const rank = { sfx: 0, caption: 1, bubble: 2 };
+  const ovs = (pg.overlays || []).slice().sort((a, b) => rank[b.type] - rank[a.type]);
+  for (const ov of ovs) {
+    if (ov.type === 'bubble') {
+      const L = bubbleLayout(ov);
+      const nx = (x - ov.x) / (L.bw / 2 + 6), ny = (y - ov.y) / (L.bh / 2 + 6);
+      if (nx * nx + ny * ny <= 1) return { ov, part: 'body' };
+    } else if (ov.type === 'sfx') {
+      const L = sfxLayout(ov), a = -(ov.rot || 0) * Math.PI / 180;
+      const dx = x - ov.x, dy = y - ov.y;
+      const lx = dx * Math.cos(a) - dy * Math.sin(a), ly = dx * Math.sin(a) + dy * Math.cos(a);
+      if (Math.abs(lx) <= L.w / 2 + 10 && Math.abs(ly) <= L.h / 2 + 10) return { ov, part: 'body' };
+    } else {
+      const L = capLayout(ov);
+      if (x >= ov.x - 6 && x <= ov.x + L.w + 6 && y >= ov.y - 6 && y <= ov.y + L.h + 6) return { ov, part: 'body' };
+    }
+  }
+  return null;
+}
+
+/* ===== 설정 UI ===== */
+function bindSettings() {
+  const simple = { naiKey: 's-naiKey', naiModel: 's-naiModel', steps: 's-steps', scale: 's-scale', sampler: 's-sampler', naiMode: 's-naiMode', style: 's-style', neg: 's-neg' };
+  Object.entries(simple).forEach(([k, id]) => {
+    const el = $('#' + id); el.value = settings[k];
+    el.addEventListener('input', () => { settings[k] = (el.type === 'number') ? Number(el.value) : el.value; saveSettings(); });
+  });
+  const prov = $('#s-llmProvider');
+  prov.value = settings.llmProvider;
+  const fillLlm = () => {
+    const c = settings.llm[settings.llmProvider];
+    $('#s-llmKey').value = c.key || ''; $('#s-llmModel').value = c.model || ''; $('#s-llmBase').value = c.base || '';
+    $('#lbl-llmBase').style.display = settings.llmProvider === 'custom' ? '' : 'none';
+  };
+  prov.addEventListener('change', () => { settings.llmProvider = prov.value; fillLlm(); saveSettings(); });
+  $('#s-llmKey').addEventListener('input', e => { settings.llm[settings.llmProvider].key = e.target.value; saveSettings(); });
+  $('#s-llmModel').addEventListener('input', e => { settings.llm[settings.llmProvider].model = e.target.value; saveSettings(); });
+  $('#s-llmBase').addEventListener('input', e => { settings.llm[settings.llmProvider].base = e.target.value; saveSettings(); });
+  fillLlm();
+  renderCharSettings();
+  $('#btn-add-char').addEventListener('click', () => { settings.chars.push({ name: '새 캐릭터', prompt: '' }); saveSettings(); renderCharSettings(); renderStory(); });
+  $('#btn-clear-all').addEventListener('click', async () => {
+    if (!confirm('저장된 설정, API 키, 프로젝트, 생성 이미지를 이 브라우저에서 모두 지웁니다. 계속할까요?')) return;
+    localStorage.removeItem(LS_SETTINGS); localStorage.removeItem(LS_PROJECT);
+    try { await idbClearAll(); } catch (e) { /* ignore */ }
+    location.reload();
+  });
+  $('#btn-demo').addEventListener('click', loadDemo);
+  initBackup();
+  const hasKey = settings.naiKey || Object.values(settings.llm).some(v => v.key);
+  $('#settings-details').open = !hasKey;
+}
+/* ===== 백업 ===== */
+function settingsForBackup(withKeys) {
+  const s = JSON.parse(JSON.stringify(settings));
+  if (!withKeys) { s.naiKey = ''; Object.values(s.llm || {}).forEach(v => { v.key = ''; }); }
+  return s;
+}
+const blobToDataUrl = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsDataURL(b); });
+const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; };
+function initBackup() {
+  const st = (t, err) => setStatus('#bk-status', t, err);
+  $('#btn-bk-settings').addEventListener('click', () => {
+    const data = { kind: 'nai-comic-backup', version: 1, settings: settingsForBackup($('#bk-keys').checked) };
+    download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `nai-comic-settings-${stamp()}.json`);
+    st('설정 백업 파일을 저장했습니다.');
+  });
+  $('#btn-bk-project').addEventListener('click', async () => {
+    st('이미지를 묶는 중…');
+    const images = {};
+    for (const pg of project.pages) for (const p of pg.panels) {
+      try { const rec = await idbGet(imgKey(p.id)); if (rec && rec.blob) images[p.id] = { data: await blobToDataUrl(rec.blob), seed: rec.seed }; } catch (e) { /* ignore */ }
+    }
+    const data = { kind: 'nai-comic-backup', version: 1, settings: settingsForBackup($('#bk-keys').checked), project, images };
+    download(new Blob([JSON.stringify(data)], { type: 'application/json' }), `nai-comic-project-${stamp()}.json`);
+    st(`작업 백업 파일을 저장했습니다. (이미지 ${Object.keys(images).length}장)`);
+  });
+  $('#btn-bk-load').addEventListener('click', () => $('#bk-file').click());
+  $('#bk-file').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    let data;
+    try { data = JSON.parse(await f.text()); } catch (err) { st('백업 파일을 읽지 못했습니다.', true); return; }
+    if (!data || data.kind !== 'nai-comic-backup') { st('이 앱의 백업 파일이 아닙니다.', true); return; }
+    if (data.project && project.pages.length && !confirm('지금 작업을 백업 파일의 작업으로 바꿉니다. 계속할까요?')) return;
+    if (data.settings) {
+      const keep = { nai: settings.naiKey, llm: Object.fromEntries(Object.entries(settings.llm).map(([k, v]) => [k, v.key])) };
+      localStorage.setItem(LS_SETTINGS, JSON.stringify(data.settings));
+      const ns = loadSettings();
+      if (!ns.naiKey) ns.naiKey = keep.nai;
+      Object.keys(ns.llm).forEach(k => { if (!ns.llm[k].key && keep.llm[k]) ns.llm[k].key = keep.llm[k]; });
+      settings = ns; saveSettings();
+    }
+    if (data.project && Array.isArray(data.project.pages)) {
+      project = data.project; saveProjectNow();
+      for (const [pid, rec] of Object.entries(data.images || {})) {
+        try { const blob = await (await fetch(rec.data)).blob(); await idbPut(imgKey(pid), { blob, seed: rec.seed }); } catch (err) { console.warn(err); }
+      }
+    }
+    location.reload();
+  });
+}
+function renderCharSettings() {
+  const box = $('#char-list');
+  box.innerHTML = settings.chars.map((c, i) => `
+    <div class="char-item" data-i="${i}">
+      <div class="head"><label>이름<input type="text" data-cf="name" value="${esc(c.name)}"></label>
+      <button type="button" class="small danger" data-cdel="${i}">삭제</button></div>
+      <label>외형 프롬프트<textarea data-cf="prompt" rows="4">${esc(c.prompt)}</textarea></label>
+    </div>`).join('') || '<p class="note">캐릭터 프리셋이 없습니다.</p>';
+}
+function bindCharEvents() {
+  const box = $('#char-list');
+  box.addEventListener('input', e => {
+    const f = e.target.dataset.cf; if (!f) return;
+    const i = Number(e.target.closest('.char-item').dataset.i);
+    const old = settings.chars[i].name;
+    settings.chars[i][f] = e.target.value;
+    if (f === 'name') {
+      project.pages.forEach(pg => pg.panels.forEach(p => { p.characters = p.characters.map(n => n === old ? e.target.value : n); }));
+      saveProject();
+    }
+    saveSettings();
+  });
+  box.addEventListener('change', e => { if (e.target.dataset.cf === 'name') renderStory(); });
+  box.addEventListener('click', e => {
+    const i = e.target.dataset.cdel; if (i === undefined) return;
+    if (!confirm('이 캐릭터 프리셋을 삭제할까요?')) return;
+    settings.chars.splice(Number(i), 1); saveSettings(); renderCharSettings(); renderStory();
+  });
+}
+
+/* ===== 대본 입력 ===== */
+function bindInput() {
+  const map = { 'in-script': 'script', 'in-pages': 'pageCount', 'in-range': 'range', 'in-extra': 'extra' };
+  Object.entries(map).forEach(([id, k]) => {
+    const el = $('#' + id); el.value = project[k] ?? '';
+    el.addEventListener('input', () => { project[k] = el.type === 'number' ? Number(el.value) : el.value; saveProject(); });
+  });
+  $('#ex-folder').value = project.folder || '';
+  $('#ex-folder').addEventListener('input', e => { project.folder = e.target.value; saveProject(); });
+  $('#in-file').addEventListener('change', async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      let text;
+      if (/\.docx$/i.test(f.name)) {
+        const r = await mammoth.extractRawText({ arrayBuffer: await f.arrayBuffer() });
+        text = r.value;
+      } else text = await f.text();
+      $('#in-script').value = text; project.script = text; saveProject();
+      setStatus('#split-status', `${f.name} 불러옴 (${text.length}자)`);
+    } catch (err) { setStatus('#split-status', '파일을 읽지 못했습니다: ' + err.message, true); }
+  });
+  $('#btn-split').addEventListener('click', splitScript);
+}
+function setStatus(sel_, msg, err) { const el = $(sel_); el.textContent = msg; el.classList.toggle('err', !!err); }
+
+/* ===== LLM ===== */
+function templateDescription() {
+  return Object.entries(TEMPLATES).map(([id, t]) => {
+    const ps = t.boxes.map((b, i) => {
+      const ar = boxW(b) / boxH(b);
+      const kind = ar > 2 ? '가로로 아주 긴 와이드' : ar > 1.25 ? '가로형' : ar > 0.85 ? '정사각에 가까움' : '세로형';
+      return `  ${i + 1}번 컷: ${boxW(b)}x${boxH(b)} (가로/세로 ${ar.toFixed(2)}, ${kind})`;
+    }).join('\n');
+    return `- "${id}" : ${t.boxes.length}컷, ${t.name}\n${ps}`;
+  }).join('\n');
+}
+function buildSystemPrompt() {
+  const names = settings.chars.map(c => c.name).join(', ') || '(없음)';
+  return `You are a comic storyboard (콘티) assistant. You convert a Korean comic script into comic pages, panels, and NovelAI image prompts.
+Return STRICT JSON ONLY: no markdown fences, no commentary, no trailing commas.
+
+JSON schema:
+{"pages":[{"layout":"<template id>","panels":[{
+  "shot":"ELS·부감",
+  "note":"한국어 연출 메모 (구도, 시선 방향, 컷의 역할)",
+  "characters":["진","유"],
+  "prompt":"english NovelAI scene prompt",
+  "negative_extra":"",
+  "dialogue":[{"speaker":"진","text":"……누구지."}],
+  "sfx":[{"text":"쏴아아"}],
+  "caption":"관도 옆 마을 주막. 신시."
+}]}]}
+
+Script format hints: the script has scene headers like "#1." followed by "장소 / 시간", narration (지문) lines, sound effect lines written as "— 효과음 —", and dialogue lines like 이름 (행동) : "대사". Parenthesized actions are acting directions: use them in the prompt/note, NOT in the dialogue text.
+
+Rules:
+1. Follow the script order. Keep scene location continuity: the same place gets the same setting/props/weather in every panel's prompt (re-state key location details in each prompt, since each panel is generated independently).
+2. Choose the layout template for each page so its panel count EXACTLY matches the number of panels you write for that page, and pick panel contents that suit each box's aspect ratio (wide boxes: establishing shots, panoramas, two-shots; tall boxes: door, standing figure, vertical tension; large box: key moment or splash).
+3. Dialogue "text" must be copied EXACTLY as written in the script. Do not correct spelling or grammar: intentional baby talk or dialect (e.g. "밥 머거", "떨어져써") must stay as is. Keep ellipses as written. One dialogue entry per spoken line. Speaker is the character name as written.
+4. sfx "text" is copied from "— 효과음 —" lines (without the dashes). Put a sound effect on the panel where it happens. Empty list if none.
+5. caption: use for place/time narration boxes (e.g. the scene header "장소 / 시간" at the start of a scene, or short time-skip text). Empty string if none.
+6. "characters": names of characters visibly present in that panel. Only use these preset names: ${names}. Characters not in this list (extras) must be described briefly inside the scene prompt instead (e.g. "1boy, young scholar ..."). Panels with no visible person use [].
+7. "prompt": English NovelAI V5 style scene prompt mixing booru tags and short natural sentences. Start with the person-count tag (solo / duo / no humans / multiple people) then shot type and angle. Describe pose, action, expression, props, background, weather, lighting. Use weights like 1.4::key pose or lighting:: (and 1.3:: / 1.5::) for the most important 1-3 elements only. End with palette/mood tags (e.g. muted teal-ochre palette, tense mood).
+8. Do NOT describe the characters' appearance (hair, eyes, clothes, horns, tail, etc. for preset characters): that is injected automatically from presets. Do NOT put speech bubbles, dialogue, captions, text, or sound-effect lettering in the prompt; the image must contain no text.
+9. "negative_extra": optional extra negative tags for that panel only (e.g. things that tend to appear wrongly). Usually "".
+10. "shot" is a short cinematography label such as "ELS·부감", "FS·아이레벨", "CU·POV", "ECU·인서트", "BS", "MS·OTS". "note" is Korean.
+11. Split the script into roughly the requested number of pages. Every dialogue line within the requested scene range must appear exactly once.
+
+Available layout templates (page space 1500x2121):
+${templateDescription()}
+
+Output the JSON object only.`;
+}
+function buildUserPrompt() {
+  let s = `[목표 페이지 수] ${project.pageCount || 2}\n`;
+  if ((project.range || '').trim()) s += `[범위] ${project.range.trim()} (이 범위의 장면만 사용)\n`;
+  if ((project.extra || '').trim()) s += `[추가 지시]\n${project.extra.trim()}\n`;
+  s += `\n[대본]\n${project.script}`;
+  return s;
+}
+async function callLLM(system, user) {
+  const p = settings.llmProvider, c = settings.llm[p];
+  if (!c.key) throw new Error('LLM API 키를 설정에서 입력하세요.');
+  if (!c.model) throw new Error('LLM 모델명을 입력하세요.');
+  const fail = async (r) => { let t = ''; try { t = await r.text(); } catch (e) { /* ignore */ } throw new Error(`LLM 오류 ${r.status}: ${t.slice(0, 300)}`); };
+  if (p === 'anthropic') {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': c.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+      body: JSON.stringify({ model: c.model, max_tokens: 16000, system, messages: [{ role: 'user', content: user }] }),
+    });
+    if (!r.ok) await fail(r);
+    const j = await r.json();
+    return (j.content || []).map(x => x.text || '').join('');
+  }
+  if (p === 'gemini') {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(c.model)}:generateContent?key=${encodeURIComponent(c.key)}`;
+    const r = await fetch(url, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { responseMimeType: 'application/json' } }),
+    });
+    if (!r.ok) await fail(r);
+    const j = await r.json();
+    return ((j.candidates || [])[0]?.content?.parts || []).map(x => x.text || '').join('');
+  }
+  let base = { openai: 'https://api.openai.com/v1', openrouter: 'https://openrouter.ai/api/v1' }[p];
+  if (p === 'custom') { base = (c.base || '').replace(/\/+$/, ''); if (!base) throw new Error('Base URL을 입력하세요.'); }
+  const r = await fetch(base + '/chat/completions', {
+    method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + c.key },
+    body: JSON.stringify({ model: c.model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+  });
+  if (!r.ok) await fail(r);
+  const j = await r.json();
+  return j.choices?.[0]?.message?.content || '';
+}
+function parseJsonLoose(text) {
+  let t = String(text).trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '');
+  const a = t.indexOf('{'), b = t.lastIndexOf('}');
+  if (a < 0 || b < a) throw new Error('응답에서 JSON을 찾지 못했습니다.');
+  t = t.slice(a, b + 1);
+  try { return JSON.parse(t); } catch (e) {
+    return JSON.parse(t.replace(/,\s*([}\]])/g, '$1'));
+  }
+}
+function normalizePages(data) {
+  const pages = (data.pages || []).map(pg => {
+    const panels = (pg.panels || []).map(p => ({
+      id: uid(), shot: p.shot || '', note: p.note || '',
+      characters: (p.characters || []).filter(n => typeof n === 'string'),
+      prompt: p.prompt || '', negative_extra: p.negative_extra || '',
+      dialogue: (p.dialogue || []).map(d => ({ speaker: d.speaker || '', text: d.text || '' })),
+      sfx: (p.sfx || []).map(s => ({ text: typeof s === 'string' ? s : (s.text || '') })),
+      caption: p.caption || '', cropX: 0.5, cropY: 0.5, seed: null,
+    }));
+    let layout = pg.layout;
+    const n = panels.length;
+    if (!TEMPLATES[layout] || TEMPLATES[layout].boxes.length !== n) {
+      const exact = Object.keys(TEMPLATES).find(k => TEMPLATES[k].boxes.length === n);
+      if (exact) layout = exact;
+      else {
+        const sorted = Object.keys(TEMPLATES).sort((a, b) => Math.abs(TEMPLATES[a].boxes.length - n) - Math.abs(TEMPLATES[b].boxes.length - n));
+        layout = sorted[0];
+        const cap = TEMPLATES[layout].boxes.length;
+        if (n > cap) panels.length = cap;
+      }
+    }
+    return { layout, panels, overlays: [] };
+  });
+  if (!pages.length) throw new Error('pages 배열이 비어 있습니다.');
+  return pages;
+}
+async function splitScript() {
+  if (!(project.script || '').trim()) { setStatus('#split-status', '대본을 입력하세요.', true); return; }
+  if (project.pages.length && !confirm('기존 콘티와 생성된 이미지를 지우고 새로 나눕니다. 계속할까요?')) return;
+  const btn = $('#btn-split'); btn.disabled = true;
+  setStatus('#split-status', 'LLM에 요청 중... (최대 1~2분)');
+  try {
+    const out = await callLLM(buildSystemPrompt(), buildUserPrompt());
+    const pages = normalizePages(parseJsonLoose(out));
+    await clearProjectImages();
+    project.id = uid(); project.pages = pages;
+    const allText = pages.flatMap(pg => pg.panels.flatMap(p => [p.caption, ...p.dialogue.map(d => d.text), ...p.sfx.map(s => s.text)])).join('');
+    await ensureFonts(allText);
+    pages.forEach((_, i) => syncOverlays(i));
+    saveProjectNow(); renderStory(); renderCompose();
+    setStatus('#split-status', `완료: ${pages.length}페이지, ${pages.reduce((a, p) => a + p.panels.length, 0)}컷`);
+    $('#sec-story').scrollIntoView({ behavior: 'smooth' });
+  } catch (e) { console.error(e); setStatus('#split-status', e.message, true); }
+  btn.disabled = false;
+}
+
+/* ===== 콘티 편집 UI ===== */
+function renderStory() {
+  const box = $('#story');
+  if (!project.pages.length) { box.innerHTML = '<p class="note">아직 콘티가 없습니다. 대본을 입력하고 "컷 나누기"를 누르세요.</p>'; return; }
+  box.innerHTML = project.pages.map((pg, pi) => `
+    <div class="page-card" data-pi="${pi}">
+      <div class="ph"><h3>${pi + 1}페이지</h3>
+        <label style="margin:0">레이아웃
+          <select data-act="layout">${Object.entries(TEMPLATES).map(([id, t]) => `<option value="${id}" ${id === pg.layout ? 'selected' : ''}>${esc(id)} · ${esc(t.name)}</option>`).join('')}</select>
+        </label>
+      </div>
+      ${pg.panels.map((p, qi) => panelCardHtml(pg, pi, p, qi)).join('')}
+      <button type="button" class="small" data-act="add-panel">컷 추가</button>
+    </div>`).join('');
+  project.pages.forEach(pg => pg.panels.forEach(p => updateThumb(p.id)));
+}
+function panelCardHtml(pg, pi, p, qi) {
+  const sz = panelSize(pg.layout, qi);
+  const charChips = settings.chars.map(c => `<label class="chip"><input type="checkbox" data-f="char" value="${esc(c.name)}" ${p.characters.includes(c.name) ? 'checked' : ''}>${esc(c.name)}</label>`).join('')
+    || '<span class="note">설정에서 캐릭터 프리셋을 추가하세요.</span>';
+  const unknown = p.characters.filter(n => !settings.chars.some(c => c.name === n));
+  return `
+  <div class="panel-card" data-q="${qi}" data-id="${p.id}">
+    <div class="thumb">
+      <div class="ph-img" id="thumb-${p.id}" style="aspect-ratio:${sz.w}/${sz.h}">이미지 없음</div>
+      <div class="meta">${qi + 1}컷 · ${sz.w}x${sz.h}<span id="seed-${p.id}"></span></div>
+      <button type="button" class="small" data-act="regen">이 컷 다시 뽑기</button>
+      <button type="button" class="small danger" data-act="del-panel">컷 삭제</button>
+    </div>
+    <div>
+      <div class="grid2">
+        <label>샷<input type="text" data-f="shot" value="${esc(p.shot)}"></label>
+        <label>연출 메모<input type="text" data-f="note" value="${esc(p.note)}"></label>
+      </div>
+      <div class="sub">등장 캐릭터${unknown.length ? ` (프리셋에 없음: ${esc(unknown.join(', '))})` : ''}</div>
+      <div class="chips">${charChips}</div>
+      <label>NovelAI 프롬프트 (장면)<textarea data-f="prompt" rows="5">${esc(p.prompt)}</textarea></label>
+      <label>추가 네거티브<input type="text" data-f="negative_extra" value="${esc(p.negative_extra)}"></label>
+      <div class="sub">대사</div>
+      ${p.dialogue.map((d, i) => dlgRow(d, i)).join('')}
+      <button type="button" class="small" data-act="add-dlg">대사 추가</button>
+      <div class="sub">효과음</div>
+      ${p.sfx.map((s, i) => `<div class="rowline" data-i="${i}"><input class="tx" type="text" data-f="sfx-text" value="${esc(s.text)}"><button type="button" class="small danger" data-act="del-sfx">삭제</button></div>`).join('')}
+      <button type="button" class="small" data-act="add-sfx">효과음 추가</button>
+      <label>캡션<input type="text" data-f="caption" value="${esc(p.caption)}"></label>
+    </div>
+  </div>`;
+}
+function dlgRow(d, i) {
+  return `<div class="rowline" data-i="${i}"><input class="sp" type="text" list="dl-speakers" data-f="dlg-speaker" value="${esc(d.speaker)}" placeholder="화자"><input class="tx" type="text" data-f="dlg-text" value="${esc(d.text)}" placeholder="대사"><button type="button" class="small danger" data-act="del-dlg">삭제</button></div>`;
+}
+function updateThumb(id) {
+  const el = document.getElementById('thumb-' + id); if (!el) return;
+  const im = imgCache.get(id);
+  if (im) { el.innerHTML = `<img src="${im.url}" alt="">`; el.style.aspectRatio = 'auto'; }
+  else { el.textContent = '이미지 없음'; }
+  const s = document.getElementById('seed-' + id);
+  if (s) s.textContent = im && im.seed != null ? ` · seed ${im.seed}` : '';
+}
+function bindStory() {
+  const box = $('#story');
+  const ctxOf = e => {
+    const pc = e.target.closest('.panel-card'), pgc = e.target.closest('.page-card');
+    if (!pgc) return null;
+    const pi = Number(pgc.dataset.pi);
+    const qi = pc ? Number(pc.dataset.q) : -1;
+    return { pi, qi, pg: project.pages[pi], p: pc ? project.pages[pi].panels[qi] : null, row: e.target.closest('.rowline') };
+  };
+  const refresh = debounce(pi => { syncOverlays(pi); saveProject(); drawCanvas(pi); refreshSelBox(pi); }, 250);
+  box.addEventListener('input', e => {
+    const f = e.target.dataset.f; if (!f) return;
+    const c = ctxOf(e); if (!c || !c.p) return;
+    const v = e.target.value, i = c.row ? Number(c.row.dataset.i) : 0;
+    if (f === 'shot' || f === 'note' || f === 'prompt' || f === 'negative_extra' || f === 'caption') c.p[f] = v;
+    else if (f === 'dlg-speaker') c.p.dialogue[i].speaker = v;
+    else if (f === 'dlg-text') c.p.dialogue[i].text = v;
+    else if (f === 'sfx-text') c.p.sfx[i].text = v;
+    saveProject();
+    if (['caption', 'dlg-speaker', 'dlg-text', 'sfx-text'].includes(f)) { ensureFonts(v).then(() => refresh(c.pi)); refresh(c.pi); }
+  });
+  box.addEventListener('change', e => {
+    const c = ctxOf(e); if (!c) return;
+    if (e.target.dataset.act === 'layout') {
+      c.pg.layout = e.target.value; resetOverlays(c.pi); saveProject(); renderStory(); renderCompose();
+    } else if (e.target.dataset.f === 'char' && c.p) {
+      const n = e.target.value;
+      c.p.characters = e.target.checked ? [...new Set([...c.p.characters, n])] : c.p.characters.filter(x => x !== n);
+      saveProject();
+    }
+  });
+  box.addEventListener('click', e => {
+    const btn = e.target.closest('[data-act]'); if (!btn || btn.tagName === 'SELECT') return;
+    const act = btn.dataset.act, c = ctxOf(e); if (!c) return;
+    const redo = () => { syncOverlays(c.pi); saveProjectNow(); renderStory(); renderCompose(); };
+    if (act === 'regen') { regenOne(c.pi, c.qi); }
+    else if (act === 'add-dlg') { c.p.dialogue.push({ speaker: '', text: '' }); renderStory(); }
+    else if (act === 'del-dlg') { c.p.dialogue.splice(Number(c.row.dataset.i), 1); redo(); }
+    else if (act === 'add-sfx') { c.p.sfx.push({ text: '' }); renderStory(); }
+    else if (act === 'del-sfx') { c.p.sfx.splice(Number(c.row.dataset.i), 1); redo(); }
+    else if (act === 'add-panel') {
+      const cap = TEMPLATES[c.pg.layout].boxes.length;
+      if (c.pg.panels.length >= cap) { alert(`이 레이아웃은 최대 ${cap}컷입니다. 다른 레이아웃을 고르세요.`); return; }
+      c.pg.panels.push({ id: uid(), shot: '', note: '', characters: [], prompt: '', negative_extra: '', dialogue: [], sfx: [], caption: '', cropX: .5, cropY: .5, seed: null });
+      redo();
+    } else if (act === 'del-panel') {
+      if (!confirm('이 컷을 삭제할까요?')) return;
+      idbDel(imgKey(c.p.id)).catch(() => {});
+      const im = imgCache.get(c.p.id); if (im) URL.revokeObjectURL(im.url); imgCache.delete(c.p.id);
+      c.pg.panels.splice(c.qi, 1); resetOverlays(c.pi); saveProjectNow(); renderStory(); renderCompose();
+    }
+  });
+  const dl = document.createElement('datalist'); dl.id = 'dl-speakers'; document.body.appendChild(dl);
+}
+function refreshSpeakers() { const dl = $('#dl-speakers'); if (dl) dl.innerHTML = settings.chars.map(c => `<option value="${esc(c.name)}">`).join(''); }
+
+/* ===== NovelAI 생성 ===== */
+function buildNaiBody(pg, qi, panel, seed) {
+  const { w, h } = panelSize(pg.layout, qi);
+  const base = settings.style + ',\n\n' + panel.prompt;
+  const negx = settings.neg + (panel.negative_extra ? ', ' + panel.negative_extra : '');
+  const chars = panel.characters.map(n => settings.chars.find(c => c.name === n)).filter(Boolean);
+  const n = chars.length;
+  const centers = chars.map((c, i) => ({ x: n === 1 ? 0.5 : Math.round((0.2 + 0.6 * i / (n - 1)) * 100) / 100, y: 0.5 }));
+  const cc = chars.map((c, i) => ({ char_caption: c.prompt, centers: [centers[i]] }));
+  return {
+    input: base, model: settings.naiModel, action: 'generate',
+    parameters: {
+      params_version: 3, width: w, height: h, scale: Number(settings.scale), sampler: settings.sampler,
+      steps: Number(settings.steps), n_samples: 1, ucPreset: 0, qualityToggle: false, seed,
+      noise_schedule: 'karras', negative_prompt: negx, cfg_rescale: 0,
+      characterPrompts: chars.map((c, i) => ({ prompt: c.prompt, uc: '', center: centers[i], enabled: true })),
+      v4_prompt: { caption: { base_caption: base, char_captions: cc }, use_coords: true, use_order: true },
+      v4_negative_prompt: { caption: { base_caption: negx, char_captions: cc.map(d => ({ char_caption: '', centers: d.centers })) }, legacy_uc: false },
+    },
+  };
+}
+function naiError(status, text) {
+  let m = (text || '').slice(0, 200);
+  try { const j = JSON.parse(text); m = j.message || j.error || m; } catch (e) { /* ignore */ }
+  let hint = '';
+  if (status === 401) hint = 'API 키가 올바르지 않습니다 (401).';
+  else if (status === 402) hint = 'Anlas가 부족하거나 구독이 필요합니다 (402).';
+  else if (status === 429) hint = '요청이 너무 많습니다 (429).';
+  else if (status === 403 || /1010/.test(text || '')) hint = '접근이 차단되었습니다 (403/1010). Cloudflare 프록시 IP가 막혔을 수 있습니다.';
+  else if (status === 404 && settings.naiMode === 'proxy') hint = '/api/nai를 찾을 수 없습니다. Cloudflare Pages에 functions 폴더째 배포했는지 확인하세요 (404).';
+  else hint = `오류 ${status}`;
+  const e = new Error(`${hint} ${m}`.trim());
+  e.status = status; e.fatal = status === 401 || status === 402;
+  return e;
+}
+async function requestNai(body) {
+  const url = settings.naiMode === 'direct' ? 'https://image.novelai.net/ai/generate-image' : '/api/nai';
+  let r;
+  try {
+    r = await fetch(url, { method: 'POST', headers: { Authorization: 'Bearer ' + settings.naiKey, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  } catch (e) {
+    throw new Error(settings.naiMode === 'direct' ? '직접 호출 실패 (CORS 또는 네트워크). 프록시 모드를 사용해 보세요.' : '네트워크 오류: ' + e.message);
+  }
+  if (!r.ok) throw naiError(r.status, await r.text().catch(() => ''));
+  const buf = await r.arrayBuffer();
+  let zip;
+  try { zip = await JSZip.loadAsync(buf); } catch (e) { throw new Error('응답이 ZIP이 아닙니다: ' + new TextDecoder().decode(buf.slice(0, 200))); }
+  const name = Object.keys(zip.files).find(n => !zip.files[n].dir);
+  if (!name) throw new Error('응답 ZIP에 이미지가 없습니다.');
+  return new Blob([await zip.files[name].async('uint8array')], { type: 'image/png' });
+}
+async function makePlaceholder(w, h, label, shade) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d');
+  x.fillStyle = `rgb(${shade},${shade},${shade})`; x.fillRect(0, 0, w, h);
+  x.strokeStyle = 'rgba(0,0,0,.18)'; x.lineWidth = 6;
+  for (let i = -h; i < w; i += 90) { x.beginPath(); x.moveTo(i, h); x.lineTo(i + h, 0); x.stroke(); }
+  x.strokeStyle = 'rgba(0,0,0,.35)'; x.strokeRect(w * .3, h * .2, w * .4, h * .6);
+  x.fillStyle = '#333'; x.font = `700 ${Math.round(Math.min(w, h) / 6)}px sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.fillText(label, w / 2, h / 2);
+  x.font = `400 ${Math.round(Math.min(w, h) / 14)}px sans-serif`; x.fillText(`${w}x${h}`, w / 2, h / 2 + Math.min(w, h) / 6);
+  return new Promise(r => c.toBlob(r, 'image/png'));
+}
+async function generatePanel(pi, qi) {
+  const pg = project.pages[pi], panel = pg.panels[qi];
+  const seed = Math.floor(Math.random() * 4294967295);
+  let blob;
+  if (settings.demo) {
+    const { w, h } = panelSize(pg.layout, qi);
+    await sleep(150);
+    blob = await makePlaceholder(w, h, `DEMO ${pi + 1}-${qi + 1}`, 150 + ((pi * 7 + qi * 23) % 80));
+  } else {
+    if (!settings.naiKey) { const e = new Error('NovelAI API 키를 설정에서 입력하세요.'); e.fatal = true; throw e; }
+    if (!(panel.prompt || '').trim()) throw new Error('프롬프트가 비어 있습니다.');
+    const body = buildNaiBody(pg, qi, panel, seed);
+    try { blob = await requestNai(body); }
+    catch (e) {
+      if (e.status === 429) { setGenStatus('요청 제한(429). 15초 후 재시도합니다...'); await countdown(15, '429 재시도'); blob = await requestNai(body); }
+      else throw e;
+    }
+  }
+  await setPanelImage(panel, blob, seed);
+  await idbPut(imgKey(panel.id), { blob, seed });
+  saveProject(); updateThumb(panel.id); drawCanvas(pi);
+}
+function setGenStatus(msg, err) { setStatus('#gen-status', msg, err); }
+async function countdown(sec, label) {
+  const end = Date.now() + sec * 1000;
+  while (!abortFlag) {
+    const left = end - Date.now(); if (left <= 0) break;
+    setGenStatus(`${label}: ${(left / 1000).toFixed(1)}초 대기`);
+    await sleep(Math.min(200, left));
+  }
+}
+function setRunning(v) {
+  running = v;
+  ['#btn-gen', '#btn-gen-all', '#btn-split'].forEach(s => $(s).disabled = v);
+  $('#btn-stop').disabled = !v;
+  $$('[data-act="regen"]').forEach(b => b.disabled = v);
+}
+async function runQueue(all) {
+  if (running) return;
+  const list = [];
+  project.pages.forEach((pg, pi) => pg.panels.forEach((p, qi) => { if (all || !imgCache.has(p.id)) list.push([pi, qi]); }));
+  if (!list.length) { setGenStatus('생성할 컷이 없습니다.'); return; }
+  setRunning(true); abortFlag = false;
+  let done = 0, errs = 0;
+  const bar = $('#progress-bar'); bar.style.width = '0%';
+  for (let k = 0; k < list.length; k++) {
+    if (abortFlag) break;
+    const [pi, qi] = list[k];
+    setGenStatus(`생성 중 ${k + 1}/${list.length} (${pi + 1}페이지 ${qi + 1}컷)...`);
+    try { await generatePanel(pi, qi); done++; }
+    catch (e) {
+      errs++; console.error(e);
+      setGenStatus(`${pi + 1}페이지 ${qi + 1}컷 실패: ${e.message}`, true);
+      if (e.fatal) { abortFlag = true; break; }
+      await sleep(1500);
+    }
+    bar.style.width = ((k + 1) / list.length * 100) + '%';
+    if (k < list.length - 1 && !abortFlag) await countdown(settings.demo ? 0.3 : 2 + Math.random() * 8, '다음 요청까지');
+  }
+  setRunning(false);
+  setGenStatus(abortFlag ? `중지됨 (성공 ${done}, 실패 ${errs})` : `완료: 성공 ${done}, 실패 ${errs}`, errs > 0);
+  abortFlag = false;
+}
+async function regenOne(pi, qi) {
+  if (running) return;
+  setRunning(true); abortFlag = false;
+  setGenStatus(`${pi + 1}페이지 ${qi + 1}컷 생성 중...`);
+  try { await generatePanel(pi, qi); setGenStatus('완료'); }
+  catch (e) { setGenStatus(e.message, true); }
+  setRunning(false);
+}
+
+/* ===== 페이지 구성 UI ===== */
+const canvases = [];
+function renderCompose() {
+  const box = $('#compose'); canvases.length = 0;
+  if (!project.pages.length) { box.innerHTML = '<p class="note">콘티가 만들어지면 여기에 페이지가 표시됩니다.</p>'; return; }
+  box.innerHTML = project.pages.map((pg, pi) => `
+    <div class="compose-card" data-pi="${pi}">
+      <div><canvas width="${PAGE_W}" height="${PAGE_H}" id="cv-${pi}"></canvas></div>
+      <div class="compose-side">
+        <h3>${pi + 1}페이지</h3>
+        <div class="row-btns">
+          <button type="button" class="small" data-pact="add-bubble">말풍선 추가</button>
+          <button type="button" class="small" data-pact="add-sfx">효과음 추가</button>
+          <button type="button" class="small" data-pact="add-cap">캡션 추가</button>
+        </div>
+        <div class="sel-box" id="selbox-${pi}"></div>
+        <details><summary style="font-size:14px;min-height:36px">컷 이미지 크롭 위치</summary>
+          <div class="crop-list">${pg.panels.map((p, qi) => `
+            <label><span>${qi + 1}컷</span>
+              <input type="range" min="0" max="1" step="0.01" value="${p.cropX ?? 0.5}" data-crop="x" data-q="${qi}" aria-label="${qi + 1}컷 가로 위치">
+              <input type="range" min="0" max="1" step="0.01" value="${p.cropY ?? 0.5}" data-crop="y" data-q="${qi}" aria-label="${qi + 1}컷 세로 위치"></label>`).join('')}
+            <p class="note">왼쪽 슬라이더 X, 오른쪽 슬라이더 Y (0~1)</p>
+          </div>
+        </details>
+        <div class="row-btns">
+          <button type="button" class="small" data-pact="reset">말풍선 위치 초기화</button>
+          <button type="button" class="primary" data-pact="jpg">페이지 JPG 저장</button>
+        </div>
+      </div>
+    </div>`).join('');
+  project.pages.forEach((_, pi) => { attachCanvas(pi); refreshSelBox(pi); drawCanvas(pi); });
+}
+const drawQueued = {};
+function drawCanvas(pi) {
+  if (drawQueued[pi]) return;
+  drawQueued[pi] = requestAnimationFrame(() => {
+    drawQueued[pi] = 0;
+    const cv = document.getElementById('cv-' + pi); if (!cv || !project.pages[pi]) return;
+    drawPage(cv.getContext('2d'), pi, true);
+    const pg = project.pages[pi];
+    const txt = pg.panels.flatMap(p => [p.caption, ...p.dialogue.map(d => d.text), ...p.sfx.map(s => s.text)]).join('') + (pg.overlays || []).map(o => o.text).join('') + '0123456789';
+    ensureFonts(txt).then(changed => { if (changed) drawCanvas(pi); });
+  });
+}
+function drawAll() { project.pages.forEach((_, i) => drawCanvas(i)); }
+function selOv() { if (!sel) return null; return (project.pages[sel.pi].overlays || []).find(o => o.id === sel.id) || null; }
+
+function attachCanvas(pi) {
+  const cv = document.getElementById('cv-' + pi);
+  let drag = null, press = null;
+  const toPage = e => { const r = cv.getBoundingClientRect(); const s = PAGE_W / r.width; return { x: (e.clientX - r.left) * s, y: (e.clientY - r.top) * s, s }; };
+  const clearPress = () => { if (press) { clearTimeout(press.t); press = null; } };
+  const focusText = () => { const ta = document.getElementById('selta-' + pi); if (ta) { ta.focus(); ta.select(); } };
+  cv.addEventListener('touchstart', e => {
+    const t = e.touches[0]; if (!t) return;
+    const p = toPage(t); if (hitTest(pi, p.x, p.y)) e.preventDefault();
+  }, { passive: false });
+  cv.addEventListener('pointerdown', e => {
+    const p = toPage(e);
+    const h = hitTest(pi, p.x, p.y);
+    if (!h) { if (sel && sel.pi === pi) { sel = null; refreshSelBox(pi); drawCanvas(pi); } return; }
+    cv.setPointerCapture(e.pointerId);
+    const changed = !sel || sel.pi !== pi || sel.id !== h.ov.id;
+    if (sel && sel.pi !== pi) { const old = sel.pi; sel = null; refreshSelBox(old); drawCanvas(old); }
+    sel = { pi, id: h.ov.id };
+    drag = { ov: h.ov, part: h.part, sx: p.x, sy: p.y, ox: h.ov.x, oy: h.ov.y, otx: h.ov.tx, oty: h.ov.ty, moved: false };
+    press = { t: setTimeout(() => { if (drag && !drag.moved) { drag = null; focusText(); } }, 650) };
+    if (changed) refreshSelBox(pi);
+    drawCanvas(pi);
+  });
+  cv.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const p = toPage(e), dx = p.x - drag.sx, dy = p.y - drag.sy;
+    if (!drag.moved && Math.hypot(dx, dy) < 6 * p.s) return;
+    drag.moved = true; clearPress();
+    const ov = drag.ov;
+    if (drag.part === 'tail') { ov.tx = Math.round(drag.otx + dx); ov.ty = Math.round(drag.oty + dy); }
+    else {
+      ov.x = Math.round(drag.ox + dx); ov.y = Math.round(drag.oy + dy);
+      if (ov.type === 'bubble') { ov.tx = Math.round(drag.otx + dx); ov.ty = Math.round(drag.oty + dy); }
+    }
+    drawCanvas(pi);
+  });
+  const end = () => { clearPress(); if (drag && drag.moved) saveProject(); drag = null; };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+  cv.addEventListener('dblclick', e => { const p = toPage(e); if (hitTest(pi, p.x, p.y)) focusText(); });
+}
+function refreshSelBox(pi) {
+  const box = document.getElementById('selbox-' + pi); if (!box) return;
+  const ov = (sel && sel.pi === pi) ? selOv() : null;
+  if (!ov) { box.innerHTML = '<span class="none">말풍선, 효과음, 캡션을 눌러 선택하세요.</span>'; return; }
+  const label = { bubble: '말풍선', sfx: '효과음', caption: '캡션' }[ov.type];
+  const range = { bubble: [18, 64], sfx: [30, 260], caption: [16, 54] }[ov.type];
+  box.innerHTML = `
+    <div class="sub" style="margin-top:0">선택: ${label}${ov.speaker ? ' (' + esc(ov.speaker) + ')' : ''}</div>
+    <textarea id="selta-${pi}" rows="2">${esc(ov.text)}</textarea>
+    <label>크기 <input type="range" data-selp="size" min="${range[0]}" max="${range[1]}" value="${ov.size}"></label>
+    ${ov.type === 'sfx' ? `<label>회전 <input type="range" data-selp="rot" min="-45" max="45" step="0.5" value="${ov.rot || 0}"></label>` : ''}
+    <button type="button" class="small danger" data-selp="del">삭제</button>`;
+}
+function bindCompose() {
+  const box = $('#compose');
+  box.addEventListener('input', e => {
+    const card = e.target.closest('.compose-card'); if (!card) return;
+    const pi = Number(card.dataset.pi), pg = project.pages[pi];
+    if (e.target.dataset.crop) {
+      const p = pg.panels[Number(e.target.dataset.q)];
+      p[e.target.dataset.crop === 'x' ? 'cropX' : 'cropY'] = Number(e.target.value);
+      saveProject(); drawCanvas(pi); return;
+    }
+    const ov = selOv(); if (!ov) return;
+    if (e.target.id === 'selta-' + pi) { ov.text = e.target.value; ensureFonts(ov.text).then(() => drawCanvas(pi)); }
+    else if (e.target.dataset.selp === 'size') ov.size = Number(e.target.value);
+    else if (e.target.dataset.selp === 'rot') ov.rot = Number(e.target.value);
+    else return;
+    saveProject(); drawCanvas(pi);
+  });
+  box.addEventListener('click', async e => {
+    const card = e.target.closest('.compose-card'); if (!card) return;
+    const pi = Number(card.dataset.pi), pg = project.pages[pi];
+    const selp = e.target.dataset.selp, pact = e.target.dataset.pact;
+    if (selp === 'del') {
+      const ov = selOv(); if (!ov) return;
+      pg.overlays = pg.overlays.filter(o => o.id !== ov.id);
+      if (ov.key) (pg.deletedKeys = pg.deletedKeys || []).push(ov.key);
+      sel = null; saveProject(); refreshSelBox(pi); drawCanvas(pi);
+    }
+    if (!pact) return;
+    if (pact === 'reset') { resetOverlays(pi); sel = null; saveProject(); refreshSelBox(pi); drawCanvas(pi); }
+    else if (pact === 'jpg') { await exportPageJpg(pi); }
+    else if (pact.startsWith('add-')) {
+      const b = pg.panels.length ? panelBox(pg, 0) : [100, 100, 700, 700];
+      const cx = Math.round(PAGE_W / 2), cy = Math.round(PAGE_H / 2);
+      let ov;
+      if (pact === 'add-bubble') ov = { id: uid(), type: 'bubble', text: '대사', speaker: '', size: 32, x: cx, y: cy, tx: cx, ty: cy + 140 };
+      else if (pact === 'add-sfx') ov = { id: uid(), type: 'sfx', text: '쾅', size: 90, x: cx, y: cy, rot: -6 };
+      else ov = { id: uid(), type: 'caption', text: '캡션', size: 26, x: b[0] + 3, y: b[1] + 3 };
+      pg.overlays.push(ov); sel = { pi, id: ov.id }; saveProject(); refreshSelBox(pi); drawCanvas(pi);
+    }
+  });
+}
+
+/* ===== 내보내기 ===== */
+async function renderPageBlob(pi) {
+  const pg = project.pages[pi];
+  const txt = pg.panels.flatMap(p => [p.caption, ...p.dialogue.map(d => d.text), ...p.sfx.map(s => s.text)]).join('') + (pg.overlays || []).map(o => o.text).join('');
+  await ensureFonts(txt);
+  try { await document.fonts.ready; } catch (e) { /* ignore */ }
+  const c = document.createElement('canvas'); c.width = PAGE_W; c.height = PAGE_H;
+  drawPage(c.getContext('2d'), pi, false);
+  return new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
+}
+function download(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+const pad2 = n => String(n).padStart(2, '0');
+async function exportPageJpg(pi) { download(await renderPageBlob(pi), `p${pad2(pi + 1)}.jpg`); }
+function safeName(s) { return (s || '').replace(/[\\/:*?"<>|]/g, '').trim(); }
+async function exportZip() {
+  if (!project.pages.length) { setStatus('#export-status', '내보낼 페이지가 없습니다.', true); return; }
+  const btn = $('#btn-zip'); btn.disabled = true;
+  try {
+    const folder = safeName($('#ex-folder').value) || '2026012345 홍길동 B 기말과제';
+    const zip = new JSZip(), dir = zip.folder(folder);
+    for (let i = 0; i < project.pages.length; i++) {
+      setStatus('#export-status', `${i + 1}/${project.pages.length} 페이지 렌더링 중...`);
+      dir.file(`p${pad2(i + 1)}.jpg`, await renderPageBlob(i));
+    }
+    const blob = await zip.generateAsync({ type: 'blob' });
+    download(blob, folder + '.zip');
+    setStatus('#export-status', `완료: ${folder}.zip (${(blob.size / 1024 / 1024).toFixed(1)}MB)`);
+  } catch (e) { console.error(e); setStatus('#export-status', e.message, true); }
+  btn.disabled = false;
+}
+
+/* ===== 데모 ===== */
+async function loadDemo() {
+  if (project.pages.length && !confirm('현재 콘티를 데모 데이터로 바꿉니다. 계속할까요?')) return;
+  await clearProjectImages();
+  const mk = (shot, note, characters, prompt, dialogue, sfx, caption, neg) => ({ id: uid(), shot, note, characters, prompt, negative_extra: neg || '', dialogue: dialogue.map(([speaker, text]) => ({ speaker, text })), sfx: sfx.map(text => ({ text })), caption: caption || '', cropX: .5, cropY: .5, seed: null });
+  const pages = [
+    { layout: 'p6a', overlays: [], panels: [
+      mk('ELS·약한 부감', '비 내리는 관도 옆 주막 전경. 처마 끝 빗줄기를 전경에 걸고 모래주머니는 왼쪽 아래에.', [], 'no humans, scenery, extreme long shot, slight high angle, old korean roadside tavern (jumak) beside a dirt road, thatched roof, 1.4::heavy rain pouring off the eaves in the foreground::, stacked wet sandbags in the lower left of the yard, muddy courtyard, misty mountains, muted teal-ochre palette, calm before the storm', [], ['쏴아아'], '관도 옆 마을 주막. 신시.'),
+      mk('FS·아이레벨', '평상에 걸터앉아 짚신을 벗는 진. 꼬리 위에서 졸고 있는 유.', ['진', '유'], 'duo, full body, eye level, 1.4::sitting on the edge of a raised wooden maru floor::, bending forward to untie a straw sandal, a small child asleep on the traveler\'s tail, rainy window, muted teal-ochre palette', [], [], ''),
+      mk('CU·POV', '창호지에 비친 그림자가 딱 멈춤.', [], 'no humans, close-up, pov, 1.4::traditional korean hanok wooden door with hanji paper::, 1.5::shadow of a man wearing a gat hat cast on the paper::, suspense', [], [], ''),
+      mk('ECU·인서트', '짚신 끈을 풀던 손이 멈춤. 꼬리가 유를 안쪽으로 당김.', ['진', '유'], 'close-up, hands focus, a hand frozen on a half-untied straw sandal, 1.4::a tail wrapping protectively around a sleeping child::', [], [], ''),
+      mk('BS·정면', '눈만 가늘게. 칸 오른쪽 여백을 크게.', ['진'], 'solo, upper body, front view, face partly in shadow, 1.4::narrowed eyes glancing sideways toward the door::', [['진', '……누구지.']], [], ''),
+      mk('MS·OTS', '유가 눈을 비비며 고개를 듦. 진은 문만 봄.', ['진', '유'], 'duo, medium shot, indoors, over-the-shoulder view, 1.4::rubbing one eye with a fist, sleepy pouting face::', [['유', '진. 밥 머거.'], ['진', '눈부터 떠.']], [], ''),
+    ] },
+    { layout: 'p5a', overlays: [], panels: [
+      mk('FS·로우앵글', '판자문이 벌컥 열리고 사내가 문턱에 걸려 고꾸라짐.', ['하운'], 'solo, full body, 1.4::low angle, dynamic::, wooden door flung open, a young scholar tripping over the threshold, 1.5::wet papers and raindrops frozen mid-air::, comedic chaos', [], ['우당탕!!'], ''),
+      mk('CU·바닥 높이', '또르르 굴러온 붓통이 진의 맨발에 닿음.', [], 'no humans, close-up, ground level, 1.5::a cylindrical bamboo brush case rolling across wooden floorboards::', [], ['또르르'], ''),
+      mk('ECU·인서트', '유를 감고 있던 꼬리가 천천히 풀림.', ['진', '유'], 'close-up, tail focus, 1.4::a tail slowly uncoiling::', [], [], ''),
+      mk('BS·유 정면', '금색 눈을 동그랗게.', ['유'], 'solo, child, upper body, front view, 1.4::wide round sparkling eyes::', [['유', '밥\n떨어져써?']], [], ''),
+      mk('MS·부감', '엎드린 채 붓통을 집는 사내.', ['하운', '진'], 'duo, medium shot, 1.4::high angle::, a young scholar lying face down reaching for a brush case, sheepish smile', [['하운', '붓이오.\n먹으면 배탈 나겠소.']], [], ''),
+    ] },
+  ];
+  project = newProject(); project.pages = pages; project.pageCount = 2;
+  project.script = '(데모) #1 관도 옆 마을 주막 / 신시';
+  settings.demo = true; saveSettings();
+  await ensureFonts(pages.flatMap(pg => pg.panels.flatMap(p => [p.caption, ...p.dialogue.map(d => d.text), ...p.sfx.map(s => s.text)])).join(''));
+  pages.forEach((_, i) => syncOverlays(i));
+  saveProjectNow();
+  $('#in-script').value = project.script;
+  renderStory(); renderCompose();
+  setGenStatus('데모 모드: 이미지 생성은 회색 자리표시 이미지로 대체되며 API를 호출하지 않습니다.');
+  $('#demo-flag') && ($('#demo-flag').checked = true);
+}
+function ensureDemoToggle() {
+  const wrap = $('#btn-demo').parentElement;
+  const lab = document.createElement('label');
+  lab.className = 'chip';
+  lab.innerHTML = '<input type="checkbox" id="demo-flag"> 데모 이미지 사용 (API 호출 안 함)';
+  wrap.insertBefore(lab, $('#btn-clear-all'));
+  const cb = $('#demo-flag'); cb.checked = !!settings.demo;
+  cb.addEventListener('change', () => { settings.demo = cb.checked; saveSettings(); });
+}
+
+/* ===== 초기화 ===== */
+async function init() {
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* ignore */ }
+  bindSettings(); bindCharEvents(); ensureDemoToggle(); bindInput(); bindStory(); bindCompose();
+  refreshSpeakers();
+  $('#btn-gen').addEventListener('click', () => runQueue(false));
+  $('#btn-gen-all').addEventListener('click', () => { if (confirm('이미 생성된 컷도 모두 다시 생성합니다 (Anlas 소모). 계속할까요?')) runQueue(true); });
+  $('#btn-stop').addEventListener('click', () => { abortFlag = true; setGenStatus('중지하는 중...'); });
+  $('#btn-zip').addEventListener('click', exportZip);
+  // 캐릭터 이름 변경 후 화자 목록 갱신
+  $('#char-list').addEventListener('input', refreshSpeakers);
+  renderStory(); renderCompose();
+  await loadStoredImages();
+  renderStory(); drawAll();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawAll);
+  window.__app = { get project() { return project; }, get settings() { return settings; }, exportZip, renderPageBlob, loadDemo, runQueue };
+}
+init();

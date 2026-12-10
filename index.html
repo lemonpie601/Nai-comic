@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>콘티 → 만화 페이지</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-kr/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-sans-kr/900.css">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+</head>
+<body>
+<header class="top">
+  <h1>콘티 → 만화 페이지</h1>
+  <nav>
+    <a href="#sec-settings">설정</a><a href="#sec-input">대본</a><a href="#sec-story">콘티</a><a href="#sec-compose">페이지</a><a href="#sec-export">내보내기</a>
+  </nav>
+</header>
+
+<main>
+<section id="sec-settings">
+  <details id="settings-details">
+    <summary>1. 설정</summary>
+    <p class="note">모든 설정과 API 키는 이 브라우저의 localStorage에만 저장됩니다. 같은 브라우저를 쓰는 다른 사람은 키를 볼 수 있으니 공용 기기에서는 사용 후 "모두 지우기"를 누르세요.</p>
+    <div class="row-btns">
+      <button type="button" id="btn-demo">데모 모드</button>
+      <button type="button" id="btn-clear-all" class="danger">모두 지우기</button>
+    </div>
+    <h3>백업</h3>
+    <p class="note">브라우저 데이터가 지워지면 설정과 작업도 사라집니다. 파일로 백업해 두고, 다른 기기나 브라우저에서는 불러오기로 옮기세요. 키를 포함한 백업 파일은 남에게 보내지 마세요.</p>
+    <label class="chk"><input type="checkbox" id="bk-keys"> 백업에 API 키 포함</label>
+    <div class="row-btns">
+      <button type="button" id="btn-bk-settings">설정 백업</button>
+      <button type="button" id="btn-bk-project">작업 백업 (이미지 포함)</button>
+      <button type="button" id="btn-bk-load">백업 불러오기</button>
+      <input type="file" id="bk-file" accept=".json,application/json" hidden>
+    </div>
+    <p class="note" id="bk-status"></p>
+
+    <h3>NovelAI</h3>
+    <div class="grid2">
+      <label>API 키 (Persistent API Token)<input type="password" id="s-naiKey" autocomplete="off" placeholder="pst-..."></label>
+      <label>모델<input type="text" id="s-naiModel" list="dl-model"></label>
+      <datalist id="dl-model"><option value="nai-diffusion-5-full"><option value="nai-diffusion-4-5-full"><option value="nai-diffusion-4-full"></datalist>
+      <label>호출 방식
+        <select id="s-naiMode"><option value="proxy">프록시(/api/nai)</option><option value="direct">직접 호출</option></select>
+      </label>
+      <label>스텝<input type="number" id="s-steps" min="1" max="50"></label>
+      <label>스케일(CFG)<input type="number" id="s-scale" step="0.1" min="0" max="20"></label>
+      <label>샘플러<input type="text" id="s-sampler" list="dl-sampler"></label>
+      <datalist id="dl-sampler"><option value="k_euler_ancestral"><option value="k_euler"><option value="k_dpmpp_2s_ancestral"><option value="k_dpmpp_2m"><option value="k_dpmpp_sde"></datalist>
+    </div>
+    <p class="note">직접 호출은 NovelAI 서버의 CORS 정책 때문에 브라우저에서 막힐 수 있습니다. 기본값은 프록시입니다.</p>
+
+    <h3>대본 분석 LLM</h3>
+    <div class="grid2">
+      <label>제공자
+        <select id="s-llmProvider">
+          <option value="anthropic">Anthropic</option>
+          <option value="openai">OpenAI</option>
+          <option value="gemini">Google Gemini</option>
+          <option value="openrouter">OpenRouter</option>
+          <option value="custom">OpenAI 호환 (직접 입력)</option>
+        </select>
+      </label>
+      <label>API 키<input type="password" id="s-llmKey" autocomplete="off"></label>
+      <label>모델명<input type="text" id="s-llmModel"></label>
+      <label id="lbl-llmBase">Base URL<input type="text" id="s-llmBase" placeholder="https://example.com/v1"></label>
+    </div>
+
+    <h3>기본 프롬프트</h3>
+    <label>스타일(긍정) 프롬프트<textarea id="s-style" rows="6"></textarea></label>
+    <label>네거티브 프롬프트<textarea id="s-neg" rows="6"></textarea></label>
+
+    <h3>캐릭터 프리셋</h3>
+    <div id="char-list"></div>
+    <button type="button" id="btn-add-char">캐릭터 추가</button>
+  </details>
+</section>
+
+<section id="sec-input">
+  <h2>2. 대본 입력</h2>
+  <textarea id="in-script" rows="10" placeholder="콘티 대본을 붙여넣거나 .txt / .docx 파일을 올리세요."></textarea>
+  <div class="grid2">
+    <label>파일 불러오기 (.txt, .docx)<input type="file" id="in-file" accept=".txt,.docx"></label>
+    <label>목표 페이지 수<input type="number" id="in-pages" min="1" max="20" value="2"></label>
+    <label>몇 번 장면까지 (선택)<input type="text" id="in-range" placeholder="예: #1 ~ #2 / 1번 장면만"></label>
+  </div>
+  <label>추가 지시 (선택)<textarea id="in-extra" rows="3" placeholder="예: 1페이지는 인물 소개 위주로, 2페이지 첫 컷은 큰 컷으로."></textarea></label>
+  <div class="row-btns">
+    <button type="button" id="btn-split" class="primary">컷 나누기</button>
+    <span id="split-status" class="status"></span>
+  </div>
+</section>
+
+<section id="sec-story">
+  <h2>3. 콘티 편집 · 이미지 생성</h2>
+  <div class="toolbar">
+    <button type="button" id="btn-gen" class="primary">이미지 생성 (없는 컷만)</button>
+    <button type="button" id="btn-gen-all">전체 다시</button>
+    <button type="button" id="btn-stop" disabled>중지</button>
+  </div>
+  <div class="progress"><div id="progress-bar"></div></div>
+  <div id="gen-status" class="status">대기 중</div>
+  <div id="story"></div>
+</section>
+
+<section id="sec-compose">
+  <h2>4. 페이지 구성</h2>
+  <p class="note">말풍선·효과음·캡션을 끌어서 옮기세요. 말풍선을 선택하면 파란 점(꼬리 끝)도 끌 수 있습니다. 더블클릭 또는 길게 누르면 문구 입력칸으로 이동합니다.</p>
+  <div id="compose"></div>
+</section>
+
+<section id="sec-export">
+  <h2>5. 내보내기</h2>
+  <label>폴더 이름 (ZIP 안)<input type="text" id="ex-folder" placeholder="2026012345 홍길동 B 기말과제"></label>
+  <div class="row-btns">
+    <button type="button" id="btn-zip" class="primary">ZIP 다운로드</button>
+    <span id="export-status" class="status"></span>
+  </div>
+</section>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
