@@ -1354,8 +1354,40 @@ function updateBeatHint() {
   }
 }
 
+/* 숫자 입력: 브라우저 기본 화살표 대신 − 값 + 스테퍼 */
+function initSteppers() {
+  document.querySelectorAll('input[type=number][data-stepper]').forEach(inp => {
+    if (inp.parentElement.classList.contains('stepper')) return;
+    const wrap = document.createElement('span'); wrap.className = 'stepper';
+    const mk = (d, label, path) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'st-btn'; b.dataset.d = d; b.setAttribute('aria-label', label);
+      b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>`; return b; };
+    const minus = mk(-1, '줄이기', 'M6 12h12'), plus = mk(1, '늘리기', 'M6 12h12M12 6v12');
+    inp.parentNode.insertBefore(wrap, inp); wrap.append(minus, inp, plus);
+    const step = () => Number(inp.step) || 1;
+    const sync = () => { const v = Number(inp.value), mn = inp.min === '' ? -Infinity : Number(inp.min), mx = inp.max === '' ? Infinity : Number(inp.max); minus.disabled = v <= mn; plus.disabled = v >= mx; };
+    const bump = d => {
+      const mn = inp.min === '' ? -Infinity : Number(inp.min), mx = inp.max === '' ? Infinity : Number(inp.max);
+      inp.value = clamp((Number(inp.value) || 0) + d * step(), mn, mx);
+      inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); sync();
+    };
+    let timer = null;
+    const stop = () => { clearTimeout(timer); clearInterval(timer); timer = null; };
+    [minus, plus].forEach(b => {
+      b.addEventListener('click', e => { e.preventDefault(); if (b._held) { b._held = false; return; } bump(Number(b.dataset.d)); });
+      b.addEventListener('pointerdown', () => { stop(); timer = setTimeout(() => { b._held = true; timer = setInterval(() => bump(Number(b.dataset.d)), 90); }, 450); });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => { if (timer) { const held = b._held; stop(); if (held) setTimeout(() => { b._held = false; }, 0); } }));
+    });
+    inp.addEventListener('input', sync); inp.addEventListener('change', sync);
+    // 값을 코드에서 바꿔도 버튼 상태가 맞게
+    const desc = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+    Object.defineProperty(inp, 'value', { get() { return desc.get.call(this); }, set(v) { desc.set.call(this, v); sync(); } });
+    sync();
+  });
+}
+
 /* ===== 대본 입력 ===== */
 function bindInput() {
+  initSteppers();
   const map = { 'in-script': 'script', 'in-pages': 'pageCount', 'in-panels': 'panelCount', 'in-range': 'range', 'in-extra': 'extra' };
   Object.entries(map).forEach(([id, k]) => {
     const el = $('#' + id); el.value = project[k] ?? '';

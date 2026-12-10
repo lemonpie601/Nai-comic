@@ -277,9 +277,9 @@
         <button type="button" role="radio" data-fmt="webtoon">세로 웹툰</button>
       </div>
       <div class="grid2">
-        <label class="fmt-page">목표 페이지 수<span class="num-rec"><input type="number" id="in-pages" min="1" max="20" value="2" inputmode="numeric"><button type="button" class="btn sm rec-btn" data-rec="pages" hidden></button></span></label>
-        <label class="fmt-wt" hidden>캔버스 너비 (px)<input type="number" id="in-wwidth" min="690" max="1080" step="10" value="800" inputmode="numeric"></label>
-        <label class="fmt-wt" hidden>목표 컷 수<span class="num-rec"><input type="number" id="in-panels" min="1" max="60" value="12" inputmode="numeric"><button type="button" class="btn sm rec-btn" data-rec="panels" hidden></button></span></label>
+        <label class="fmt-page">목표 페이지 수<span class="num-rec"><input type="number" id="in-pages" data-stepper min="1" max="20" value="2" inputmode="numeric"><button type="button" class="btn sm rec-btn" data-rec="pages" hidden></button></span></label>
+        <label class="fmt-wt" hidden>캔버스 너비 (px)<input type="number" id="in-wwidth" data-stepper min="690" max="1080" step="10" value="800" inputmode="numeric"></label>
+        <label class="fmt-wt" hidden>목표 컷 수<span class="num-rec"><input type="number" id="in-panels" data-stepper min="1" max="60" value="12" inputmode="numeric"><button type="button" class="btn sm rec-btn" data-rec="panels" hidden></button></span></label>
       </div>
       <p class="note beat-hint" id="beat-hint" hidden></p>
       <details class="more-opts" id="more-opts"><summary><span class="mo-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-input"/></svg></span><span class="mo-t">범위와 추가 지시<small>선택 사항</small></span></summary>

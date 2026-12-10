@@ -845,3 +845,22 @@ body.sheet-pad .stage.zoomed{height:calc(100dvh - var(--top-h) - var(--safe-t) -
 .grid2 > label:has(.num-rec){grid-column:1/-1}
 .num-rec input{max-width:11em}
 .rec-btn{margin-left:2px}
+
+/* 스테퍼 */
+input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+input[type=number]{-moz-appearance:textfield;appearance:textfield}
+.stepper{display:inline-flex;align-items:center;gap:6px;padding:5px;border-radius:999px;background:var(--field);box-shadow:var(--clay-in);flex:0 0 auto}
+.stepper input{width:3.2em;min-width:0;max-width:none;text-align:center;font-weight:700;font-size:17px;background:transparent!important;box-shadow:none!important;border:0!important;padding:0!important;min-height:0;height:34px}
+.stepper input:focus{outline:none}
+.stepper:has(input:focus-visible),.stepper:has(.st-btn:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
+.st-btn{width:36px;height:36px;border-radius:50%;border:0;display:grid;place-items:center;cursor:pointer;color:var(--ink);background:var(--surface);box-shadow:var(--clay-sm);transition:transform .12s,box-shadow .12s}
+.st-btn svg{width:16px;height:16px}
+.st-btn:active{transform:scale(.92);box-shadow:inset 2px 2px 5px rgba(80,90,160,.25)}
+.st-btn:disabled{opacity:.35;cursor:default;transform:none}
+.num-rec{align-items:center;flex-wrap:wrap}
+.num-rec .stepper input{max-width:none}
+.rec-btn{min-height:46px;border-radius:999px;padding-inline:16px}
+label .stepper{margin-top:6px}
+.num-rec .stepper{margin-top:0}
+#in-wwidth{width:4.2em}
+.num-rec{margin-top:6px;margin-bottom:6px}
