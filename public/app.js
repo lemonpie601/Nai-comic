@@ -7,7 +7,7 @@ const MAX_AREA = 1048576;
 
 const DEFAULT_SETTINGS = () => ({
   naiKey: '', naiModel: 'nai-diffusion-5-full', steps: 23, scale: 5, sampler: 'k_euler_ancestral',
-  naiMode: 'proxy',
+  naiMode: 'proxy', cfgRescale: 0, seed: '', noiseSchedule: 'karras',
   llmProvider: 'gemini',
   llm: {
     anthropic: { key: '', model: 'claude-sonnet-4-5' },
@@ -609,11 +609,26 @@ function hitTest(pi, x, y) {
 
 /* ===== 설정 UI ===== */
 function bindSettings() {
-  const simple = { naiKey: 's-naiKey', naiModel: 's-naiModel', steps: 's-steps', scale: 's-scale', sampler: 's-sampler', naiMode: 's-naiMode', style: 's-style', neg: 's-neg' };
+  const smp = $('#s-sampler');
+  if (settings.sampler && !Array.from(smp.options).some(o => o.value === settings.sampler)) smp.insertAdjacentHTML('beforeend', `<option value="${esc(settings.sampler)}">${esc(settings.sampler)}</option>`);
+  const simple = { naiKey: 's-naiKey', naiModel: 's-naiModel', steps: 's-steps', scale: 's-scale', sampler: 's-sampler', naiMode: 's-naiMode', style: 's-style', neg: 's-neg', cfgRescale: 's-cfgRescale', noiseSchedule: 's-noise' };
   Object.entries(simple).forEach(([k, id]) => {
-    const el = $('#' + id); el.value = settings[k];
-    el.addEventListener('input', () => { settings[k] = (el.type === 'number') ? Number(el.value) : el.value; saveSettings(); });
+    const el = $('#' + id); el.value = settings[k] ?? '';
+    const ev = el.tagName === 'SELECT' ? 'change' : 'input';
+    el.addEventListener(ev, () => { settings[k] = (el.type === 'number') ? Number(el.value) : el.value; saveSettings(); });
   });
+  // 숫자 칸 <-> 슬라이더
+  $$('input[type=range][data-link]').forEach(r => {
+    const n = document.getElementById(r.dataset.link);
+    r.value = n.value;
+    r.addEventListener('input', () => { n.value = r.value; n.dispatchEvent(new Event('input')); });
+    n.addEventListener('input', () => { r.value = n.value; });
+  });
+  const seedEl = $('#s-seed'); seedEl.value = settings.seed ?? '';
+  const setSeed = v => { v = String(v).replace(/[^0-9]/g, '').slice(0, 10); if (v && Number(v) > 4294967295) v = '4294967295'; seedEl.value = v; settings.seed = v; saveSettings(); };
+  seedEl.addEventListener('input', () => setSeed(seedEl.value));
+  $('#btn-seed-rand').addEventListener('click', () => setSeed(Math.floor(Math.random() * 4294967295)));
+  $('#btn-seed-clear').addEventListener('click', () => setSeed(''));
   const prov = $('#s-llmProvider');
   prov.value = settings.llmProvider;
   const fillLlm = () => {
@@ -1557,7 +1572,7 @@ function buildNaiBody(pg, qi, panel, seed) {
     parameters: {
       params_version: 3, width: w, height: h, scale: Number(settings.scale), sampler: settings.sampler,
       steps: Number(settings.steps), n_samples: 1, ucPreset: 0, qualityToggle: false, seed,
-      noise_schedule: 'karras', negative_prompt: negx, cfg_rescale: 0,
+      noise_schedule: settings.noiseSchedule || 'karras', negative_prompt: negx, cfg_rescale: Number(settings.cfgRescale) || 0,
       characterPrompts: chars.map((c, i) => ({ prompt: c.prompt, uc: '', center: centers[i], enabled: true })),
       v4_prompt: { caption: { base_caption: base, char_captions: cc }, use_coords: true, use_order: true },
       v4_negative_prompt: { caption: { base_caption: negx, char_captions: cc.map(d => ({ char_caption: '', centers: d.centers })) }, legacy_uc: false },
@@ -1614,7 +1629,8 @@ async function generatePanel(pi, qi) {
   finally { updateThumb(panel.id); renderQueue(); }
 }
 async function generatePanelInner(pi, qi, pg, panel) {
-  const seed = Math.floor(Math.random() * 4294967295);
+  const fixed = String(settings.seed ?? '').trim();
+  const seed = /^\d+$/.test(fixed) ? Number(fixed) : Math.floor(Math.random() * 4294967295);
   let blob;
   if (settings.demo) {
     const { w, h } = panelSize(pg, qi);

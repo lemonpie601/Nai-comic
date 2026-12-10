@@ -701,3 +701,12 @@ html{scrollbar-color:color-mix(in srgb,var(--mut) 45%,transparent) transparent;s
 .page-card>.ph .dd-btn{min-height:40px;padding-block:7px;font-size:14px}
 .sel-box .dd-btn,.page-tools .dd-btn{min-height:44px}
 .wt-ctl .dd-btn{font-size:14px}
+
+/* ---------- 숫자 + 슬라이더 ---------- */
+.slider-field{margin-top:var(--s3)}
+.slider-field>label{margin:0}
+.slider-field .hint{font-weight:500;color:var(--faint)}
+.sl{display:grid;grid-template-columns:88px minmax(0,1fr);gap:var(--s3);align-items:center;margin-top:6px}
+.sl input[type=number]{margin:0;text-align:center;padding-inline:8px}
+.sl input[type=range]{margin:0}
+.sl input[type=number]::-webkit-inner-spin-button,.sl input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}.sl input[type=number]{-moz-appearance:textfield;appearance:textfield}
