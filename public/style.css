@@ -882,3 +882,28 @@ label > .stepper{display:flex;width:max-content;margin-top:6px}
 .char-row .cr-act{grid-column:2/4}
 .char-row label{margin:0;font-size:12px}
 @media (max-width:599px){.char-row{grid-template-columns:1fr 1fr}.char-row .cr-name{grid-row:auto;grid-column:1/3}.char-row .cr-act{grid-column:1/3}}
+
+/* 폰: 이미지 생성 카드를 촘촘하게 */
+@media (max-width:599px){
+  .gen-card{padding:12px 14px 6px}
+  .gen-top{gap:10px}
+  .gen-text{display:flex;align-items:baseline;gap:8px;min-width:0}
+  .gen-text .card-title{font-size:16px;white-space:nowrap}
+  #gen-status{font-size:12px;min-width:0}
+  #btn-gen-all.icon-btn{width:38px;height:38px;min-width:38px;min-height:38px;border-radius:12px}
+  #btn-gen-all svg{width:18px;height:18px}
+  .gen-card .progress{height:6px;margin-top:10px}
+  .gen-btns{flex-wrap:nowrap;gap:8px;margin-top:10px}
+  .gen-btns .btn{min-height:44px;padding-block:0;font-size:15px}
+  .gen-btns #btn-gen{flex:1 1 auto}
+  .gen-btns #btn-stop{width:44px;min-width:44px;padding:0;justify-content:center}
+  .gen-btns #btn-stop span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .queue-wrap{margin-top:4px}
+  .queue-wrap>summary{min-height:36px;font-size:13px}
+}
+@media (max-width:599px){
+  .gen-text .card-title{flex:0 0 auto;margin:0}
+  #gen-status{flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .gen-btns #btn-stop{background:var(--field);box-shadow:var(--clay-in);border-radius:14px;color:var(--ink)}
+  .gen-btns #btn-stop:not(:disabled){background:var(--danger-soft);color:var(--danger);box-shadow:var(--clay-sm)}
+}
