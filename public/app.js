@@ -7,7 +7,7 @@ const MAX_AREA = 1048576;
 
 const DEFAULT_SETTINGS = () => ({
   naiKey: '', naiModel: 'nai-diffusion-5-full', steps: 23, scale: 5, sampler: 'k_euler_ancestral',
-  naiMode: 'proxy', cfgRescale: 0, seed: '', noiseSchedule: 'karras',
+  naiMode: 'proxy', cfgRescale: 0, seed: '', noiseSchedule: 'karras', reasoning: '',
   llmProvider: 'gemini',
   llm: {
     anthropic: { key: '', model: 'claude-sonnet-4-5' },
@@ -650,6 +650,15 @@ function bindSettings() {
   $('#s-llmKey').addEventListener('input', e => { settings.llm[settings.llmProvider].key = e.target.value; saveSettings(); });
   $('#s-llmKey').addEventListener('change', e => { if (e.target.value.trim().length > 15) loadLlmModels(true); });
   $('#btn-llm-models').addEventListener('click', () => loadLlmModels(false));
+  const rs = $('#s-reasoning'); rs.value = settings.reasoning || '';
+  const rsNote = () => {
+    const p = settings.llmProvider, eff = reasoningFor(p), r = settings.reasoning || '';
+    const name = { anthropic: 'Claude', gemini: 'Gemini', openai: 'OpenAI', openrouter: 'OpenRouter', custom: '호환 서버' }[p];
+    $('#reasoning-note').textContent = !r ? '모델이 정한 기본 강도로 생각해요.'
+      : (eff !== r ? `${name}에는 "${eff}"로 보내요. ` : '') + '모델이 이 단계를 지원하지 않으면 기본값으로 자동 재요청해요. 높을수록 콘티 해석이 꼼꼼해지지만 느리고 비용이 늘어요.';
+  };
+  rs.addEventListener('change', () => { settings.reasoning = rs.value; saveSettings(); rsNote(); });
+  $('#s-llmProvider').addEventListener('change', rsNote); rsNote();
   $('#s-llmPick').addEventListener('change', e => { if (!e.target.value) return; settings.llm[settings.llmProvider].model = e.target.value; $('#s-llmModel').value = e.target.value; saveSettings(); setStatus('#llm-status', `모델: ${e.target.value}`); });
   $('#s-llmModel').addEventListener('input', e => { settings.llm[settings.llmProvider].model = e.target.value; saveSettings(); });
   $('#s-llmBase').addEventListener('input', e => { settings.llm[settings.llmProvider].base = e.target.value; saveSettings(); });
@@ -1245,43 +1254,72 @@ function buildUserPrompt() {
   if (ex) s += `[Extra instructions]\n${ex}\n`;
   return s + `\n[Script]\n${project.script}`;
 }
+/* 추론(생각) 강도: '' = 모델 기본값. 제공자마다 쓰는 이름과 지원 단계가 달라서 맞춰 보낸다. */
+const REASONING = ['', 'minimal', 'low', 'medium', 'high', 'max'];
+function reasoningFor(p) {
+  const r = settings.reasoning || ''; if (!r) return '';
+  if (p === 'anthropic') return r === 'minimal' ? 'low' : r;                 // low/medium/high/max
+  if (p === 'gemini') return r === 'max' ? 'high' : r;                       // minimal/low/medium/high (모델마다 다름)
+  if (p === 'openrouter') return r === 'minimal' ? 'low' : r === 'max' ? 'high' : r;
+  return r === 'max' ? 'high' : r;                                            // OpenAI 호환: minimal/low/medium/high
+}
 async function callLLM(system, user) {
   const p = settings.llmProvider, c = settings.llm[p];
   if (!c.key) throw new Error('LLM API 키를 설정에서 입력하세요.');
   if (!c.model) throw new Error('LLM 모델명을 입력하세요.');
-  const fail = async (r) => { let t = ''; try { t = await r.text(); } catch (e) { /* ignore */ } throw new Error(`LLM 오류 ${r.status}: ${t.slice(0, 300)}`); };
-  if (p === 'anthropic') {
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-api-key': c.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-      body: JSON.stringify({ model: c.model, max_tokens: 16000, system, messages: [{ role: 'user', content: user }] }),
+  const eff = reasoningFor(p);
+  const errOf = async r => { let t = ''; try { t = await r.text(); } catch (e) { /* ignore */ } const e = new Error(`LLM 오류 ${r.status}: ${t.slice(0, 300)}`); e.status = r.status; e.body = t; return e; };
+  // 추론 옵션을 모델이 받지 않으면(400) 한 번은 옵션 없이 다시 보낸다
+  const send = async withEff => {
+    if (p === 'anthropic') {
+      const body = { model: c.model, max_tokens: 32000, system, messages: [{ role: 'user', content: user }] };
+      if (withEff && eff) body.output_config = { effort: eff };
+      const r = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-api-key': c.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+        body: JSON.stringify(body),
+      });
+      if (!r.ok) throw await errOf(r);
+      const j = await r.json();
+      if (j.stop_reason === 'max_tokens') console.warn('Claude 응답이 길이 제한으로 잘렸어요.');
+      return (j.content || []).filter(x => x.type === 'text').map(x => x.text || '').join('');
+    }
+    if (p === 'gemini') {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(c.model.replace(/^models\//, ''))}:generateContent`;
+      const gc = { responseMimeType: 'application/json' };
+      if (withEff && eff) gc.thinkingConfig = { thinkingLevel: eff.toUpperCase() };
+      const r = await fetch(url, {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': c.key },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: gc }),
+      });
+      if (!r.ok) throw await errOf(r);
+      const j = await r.json();
+      const cand = (j.candidates || [])[0];
+      if (!cand) throw new Error('Gemini가 응답을 주지 않았어요' + (j.promptFeedback?.blockReason ? ` (차단: ${j.promptFeedback.blockReason})` : '.'));
+      if (cand.finishReason === 'MAX_TOKENS') console.warn('Gemini 응답이 길이 제한으로 잘렸어요.');
+      return (cand.content?.parts || []).filter(x => !x.thought).map(x => x.text || '').join('');
+    }
+    let base = { openai: 'https://api.openai.com/v1', openrouter: 'https://openrouter.ai/api/v1' }[p];
+    if (p === 'custom') { base = (c.base || '').replace(/\/+$/, ''); if (!base) throw new Error('Base URL을 입력하세요.'); }
+    const body = { model: c.model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] };
+    if (withEff && eff) { if (p === 'openrouter') body.reasoning = { effort: eff }; else body.reasoning_effort = eff; }
+    const r = await fetch(base + '/chat/completions', {
+      method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + c.key },
+      body: JSON.stringify(body),
     });
-    if (!r.ok) await fail(r);
+    if (!r.ok) throw await errOf(r);
     const j = await r.json();
-    return (j.content || []).map(x => x.text || '').join('');
+    return j.choices?.[0]?.message?.content || '';
+  };
+  try { return await send(true); }
+  catch (e) {
+    if (eff && e.status === 400 && /effort|reasoning|thinking|output_config|unknown|unrecognized|not supported|invalid/i.test(e.body || '')) {
+      console.warn('추론 설정을 이 모델이 받지 않아 기본값으로 다시 요청해요.', e.body);
+      setStatus('#split-status', `이 모델은 추론 "${eff}" 설정을 지원하지 않아 기본값으로 다시 요청하는 중...`);
+      return await send(false);
+    }
+    throw e;
   }
-  if (p === 'gemini') {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(c.model.replace(/^models\//, ''))}:generateContent`;
-    const r = await fetch(url, {
-      method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': c.key },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { responseMimeType: 'application/json' } }),
-    });
-    if (!r.ok) await fail(r);
-    const j = await r.json();
-    const cand = (j.candidates || [])[0];
-    if (!cand) throw new Error('Gemini가 응답을 주지 않았어요' + (j.promptFeedback?.blockReason ? ` (차단: ${j.promptFeedback.blockReason})` : '.'));
-    if (cand.finishReason === 'MAX_TOKENS') console.warn('Gemini 응답이 길이 제한으로 잘렸어요.');
-    return (cand.content?.parts || []).filter(x => !x.thought).map(x => x.text || '').join('');
-  }
-  let base = { openai: 'https://api.openai.com/v1', openrouter: 'https://openrouter.ai/api/v1' }[p];
-  if (p === 'custom') { base = (c.base || '').replace(/\/+$/, ''); if (!base) throw new Error('Base URL을 입력하세요.'); }
-  const r = await fetch(base + '/chat/completions', {
-    method: 'POST', headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + c.key },
-    body: JSON.stringify({ model: c.model, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
-  });
-  if (!r.ok) await fail(r);
-  const j = await r.json();
-  return j.choices?.[0]?.message?.content || '';
 }
 /* LLM 응답에서 JSON 값을 모두 꺼낸다. 앞뒤 설명, 코드블록, 여러 개로 나뉜 JSON, 끝의 쉼표를 견딘다. */
 function extractJsonValues(text) {
