@@ -16,7 +16,7 @@
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="#sec-settings" aria-label="콘티툰 처음으로">
+  <a class="brand" href="#settings" aria-label="콘티툰 처음으로">
     <svg class="logo" viewBox="0 0 40 40" width="40" height="40" aria-hidden="true">
       <rect x="2" y="2" width="36" height="36" rx="11" fill="var(--acc)"/>
       <rect x="8" y="8" width="10" height="13" rx="3" fill="#fff"/>
@@ -26,17 +26,17 @@
     </svg>
     <span class="brand-name">콘티툰</span>
   </a>
-  <nav class="steps" id="step-nav" aria-label="작업 단계">
-    <a href="#sec-settings" data-step="1"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></span><span class="num">1</span><span class="lbl"><span class="full">설정</span><span class="short">설정</span></span></a>
-    <a href="#sec-input" data-step="2"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg></span><span class="num">2</span><span class="lbl"><span class="full">콘티 입력</span><span class="short">입력</span></span></a>
-    <a href="#sec-story" data-step="3"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="9" rx="2"/><rect x="14" y="4" width="6" height="5" rx="2"/><rect x="14" y="12" width="6" height="8" rx="2"/><rect x="4" y="16" width="7" height="4" rx="2"/></svg></span><span class="num">3</span><span class="lbl"><span class="full">컷 편집</span><span class="short">편집</span></span></a>
-    <a href="#sec-gen" data-step="4"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 3.5 3 3-2.5 4.5 4"/></svg></span><span class="num">4</span><span class="lbl"><span class="full">생성과 배치</span><span class="short">생성</span></span></a>
-    <a href="#sec-export" data-step="5"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/></svg></span><span class="num">5</span><span class="lbl"><span class="full">내보내기</span><span class="short">내보내기</span></span></a>
+  <nav class="steps" id="step-nav" role="tablist" aria-label="작업 단계">
+    <button type="button" role="tab" id="tab-settings" data-tab="settings" data-step="1" aria-selected="false" aria-controls="sec-settings" tabindex="-1"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></span><span class="num">1</span><span class="lbl"><span class="full">설정</span><span class="short">설정</span></span><span class="tab-badge" hidden></span></button>
+    <button type="button" role="tab" id="tab-input" data-tab="input" data-step="2" aria-selected="false" aria-controls="sec-input" tabindex="-1"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg></span><span class="num">2</span><span class="lbl"><span class="full">콘티 입력</span><span class="short">입력</span></span><span class="tab-badge" hidden></span></button>
+    <button type="button" role="tab" id="tab-edit" data-tab="edit" data-step="3" aria-selected="false" aria-controls="sec-story" tabindex="-1"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="9" rx="2"/><rect x="14" y="4" width="6" height="5" rx="2"/><rect x="14" y="12" width="6" height="8" rx="2"/><rect x="4" y="16" width="7" height="4" rx="2"/></svg></span><span class="num">3</span><span class="lbl"><span class="full">컷 편집</span><span class="short">편집</span></span><span class="tab-badge" hidden></span></button>
+    <button type="button" role="tab" id="tab-generate" data-tab="generate" data-step="4" aria-selected="false" aria-controls="sec-gen sec-compose" tabindex="-1"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 3.5 3 3-2.5 4.5 4"/></svg></span><span class="num">4</span><span class="lbl"><span class="full">생성·배치</span><span class="short">생성</span></span><span class="tab-badge" hidden></span></button>
+    <button type="button" role="tab" id="tab-export" data-tab="export" data-step="5" aria-selected="false" aria-controls="sec-export" tabindex="-1"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/></svg></span><span class="num">5</span><span class="lbl"><span class="full">내보내기</span><span class="short">내보내기</span></span><span class="tab-badge" hidden></span></button>
   </nav>
 </header>
 
 <main>
-<section id="sec-settings" data-step="1">
+<section id="sec-settings" data-step="1" data-tab="settings" role="tabpanel" aria-labelledby="tab-settings">
   <details id="settings-details" class="sec-details">
     <summary>
       <span class="badge">1</span>
@@ -94,6 +94,17 @@
         <label id="lbl-llmBase">Base URL<input type="text" id="s-llmBase" placeholder="https://example.com/v1"></label>
       </div>
       <div class="sub-title">기본 프롬프트</div>
+      <div id="sp-box" class="sp-box">
+        <label>스타일 프리셋<select id="sp-list"></select></label>
+        <div class="row-btns">
+          <button type="button" class="small" data-sp="save">현재 값으로 새 프리셋 저장</button>
+          <button type="button" class="small" data-sp="apply">불러오기</button>
+          <button type="button" class="small" data-sp="rename">이름 변경</button>
+          <button type="button" class="small danger" data-sp="delete">삭제</button>
+          <button type="button" class="small" data-sp="clear">초기화</button>
+        </div>
+        <p class="note status" id="sp-status"></p>
+      </div>
       <label>스타일(긍정) 프롬프트<textarea id="s-style" rows="6"></textarea></label>
       <label>네거티브 프롬프트<textarea id="s-neg" rows="6"></textarea></label>
       </div>
@@ -103,7 +114,23 @@
       <summary><span class="g-title">캐릭터</span><span class="g-help">컷마다 고를 수 있는 외형 프리셋</span></summary>
       <div class="group-body">
       <div id="char-list"></div>
-      <button type="button" id="btn-add-char">캐릭터 추가</button>
+      <div class="row-btns">
+        <button type="button" id="btn-add-char">캐릭터 추가</button>
+        <button type="button" id="btn-clear-chars" class="danger">초기화 (전체 삭제)</button>
+      </div>
+      </div>
+    </details>
+
+    <details class="group">
+      <summary><span class="g-title">내 폰트</span><span class="g-help">설치된 폰트, 폰트 파일 올리기</span></summary>
+      <div class="group-body">
+      <p class="note">효과음·말풍선·캡션 폰트 목록에 추가됩니다. 폰트 파일은 어디에도 업로드되지 않고 이 브라우저에만 저장됩니다.</p>
+      <label>내 PC에 설치된 폰트 이름 (예: Sandoll 격동고딕)<input type="text" id="myfont-name" autocomplete="off" spellcheck="false"></label>
+      <div class="row-btns"><button type="button" class="small" id="btn-myfont-check">확인</button><button type="button" class="small" id="btn-myfont-add">목록에 추가</button></div>
+      <p class="note">설치된 폰트는 그 폰트가 설치·활성화된 PC(예: 산돌구름 앱)에서만 보이고, 폰이나 다른 기기에서는 쓸 수 없습니다.</p>
+      <label>폰트 파일 올리기 (.ttf .otf .woff .woff2)<input type="file" id="myfont-file" accept=".ttf,.otf,.woff,.woff2"></label>
+      <p class="note status" id="myfont-status"></p>
+      <ul id="myfont-list" class="myfont-list"></ul>
       </div>
     </details>
 
@@ -131,6 +158,7 @@
       <div class="group-body">
       <p class="note">브라우저 데이터가 지워지면 설정과 작업도 사라집니다. 파일로 백업해 두고, 다른 기기나 브라우저에서는 불러오기로 옮기세요. 키를 포함한 백업 파일은 남에게 보내지 마세요.</p>
       <label class="chk"><input type="checkbox" id="bk-keys"> 백업에 API 키 포함</label>
+      <label class="chk"><input type="checkbox" id="bk-fonts"> 작업 백업에 폰트 파일 포함 (올린 폰트의 라이선스를 확인하세요)</label>
       <div class="row-btns">
         <button type="button" id="btn-bk-settings">설정 백업</button>
         <button type="button" id="btn-bk-project">작업 백업 (이미지 포함)</button>
@@ -144,7 +172,7 @@
   </details>
 </section>
 
-<section id="sec-input" data-step="2">
+<section id="sec-input" data-step="2" data-tab="input" role="tabpanel" aria-labelledby="tab-input" hidden>
   <div class="sec-head"><span class="badge">2</span><div class="sec-title"><h2>콘티 입력</h2><p class="help">대본을 붙여넣거나 파일로 올리면 컷으로 나눠 드려요.</p></div></div>
   <textarea id="in-script" rows="10" placeholder="콘티 대본을 붙여넣거나 .txt / .docx 파일을 올리세요."></textarea>
   <div class="grid2">
@@ -164,12 +192,12 @@
   </div>
 </section>
 
-<section id="sec-story" data-step="3">
+<section id="sec-story" data-step="3" data-tab="edit" role="tabpanel" aria-labelledby="tab-edit" hidden>
   <div class="sec-head"><span class="badge">3</span><div class="sec-title"><h2>컷 편집</h2><p class="help">컷마다 샷, 등장 캐릭터, 프롬프트, 대사를 고칠 수 있어요.</p></div></div>
   <div id="story"></div>
 </section>
 
-<section id="sec-gen" data-step="4">
+<section id="sec-gen" data-step="4" data-tab="generate" role="tabpanel" aria-labelledby="tab-generate" hidden>
   <div class="sec-head"><span class="badge">4</span><div class="sec-title"><h2>이미지 생성</h2><p class="help">없는 컷만 만들거나 전체를 다시 뽑을 수 있어요.</p></div></div>
   <div class="gen-tray">
     <div class="toolbar">
@@ -182,14 +210,17 @@
   </div>
 </section>
 
-<section id="sec-compose" data-step="4">
+<section id="sec-compose" data-step="4" data-tab="generate" role="tabpanel" aria-labelledby="tab-generate" hidden>
   <div class="sec-head"><span class="badge">4</span><div class="sec-title"><h2>페이지 배치</h2><p class="help">말풍선과 효과음을 올려 페이지를 완성하세요.</p></div></div>
   <p class="note callout">말풍선·효과음·캡션을 끌어서 옮기세요. 말풍선을 선택하면 파란 점(꼬리 끝)도 끌 수 있습니다. 더블클릭 또는 길게 누르면 문구 입력칸으로 이동합니다.</p>
+  <label>기본 효과음 폰트 (새로 만드는 효과음에 적용)<select id="s-sfxFont"></select></label>
+  <p class="note">폰트는 고를 때 불러옵니다. 이미 있는 효과음은 각각 선택해 바꿀 수 있어요.</p>
   <div id="compose"></div>
 </section>
 
-<section id="sec-export" data-step="5">
+<section id="sec-export" data-step="5" data-tab="export" role="tabpanel" aria-labelledby="tab-export" hidden>
   <div class="sec-head"><span class="badge">5</span><div class="sec-title"><h2>내보내기</h2><p class="help">완성한 페이지를 ZIP 파일로 받아요.</p></div></div>
+  <p class="note callout" id="ex-summary"></p>
   <label>폴더 이름 (ZIP 안)<input type="text" id="ex-folder" placeholder="2026012345 홍길동 B 기말과제"></label>
   <label class="exp-wt" hidden>조각 최대 높이 (웹툰 ZIP)
     <select id="ex-slice"><option value="1280">1280px</option><option value="1600">1600px</option><option value="2000">2000px</option></select>
@@ -202,6 +233,7 @@
 </section>
 </main>
 
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="app.js"></script>
 </body>
 </html>

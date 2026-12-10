@@ -68,34 +68,40 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font
 input:focus-visible,select:focus-visible,textarea:focus-visible{outline-offset:1px}
 
 /* 앱 바 */
-.top{position:sticky;top:10px;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px 12px 0;padding:8px 14px 8px 10px;background:var(--surface);border-radius:26px;box-shadow:var(--clay)}
-.brand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;border-radius:16px;min-height:44px}
+.top{position:sticky;top:8px;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:8px 12px 0;height:48px;padding:0 14px 0 8px;background:var(--surface);border-radius:24px;box-shadow:var(--clay);transition:top .2s ease}
+/* 숨김은 transform이 아니라 sticky top으로 처리: 폰의 하단 탭 바(fixed)가 .top 안에 있어 transform이 걸리면 같이 움직이기 때문 */
+.top.is-hidden{top:-100px}
+.brand{display:flex;align-items:center;gap:8px;color:var(--ink);text-decoration:none;border-radius:16px;min-height:44px}
+.logo{width:30px;height:30px}
 .logo{filter:drop-shadow(2px 3px 3px rgba(120,20,5,.35))}
-.brand-name{font-size:20px;font-weight:800;letter-spacing:-.03em}
+.brand-name{font-size:17px;font-weight:800;letter-spacing:-.03em}
 
 /* 단계 내비: 폰은 하단 떠 있는 트레이, 넓은 화면은 앱 바 안 */
 .steps{display:flex;gap:4px}
-.steps a{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--mut);text-decoration:none;font-weight:600;border-radius:var(--r-ctl);min-height:44px;transition:box-shadow .15s,background-color .15s,transform .15s}
-.steps a .ic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
+.steps a,.steps button{position:relative;border:0;background:transparent;font:inherit;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;color:var(--mut);text-decoration:none;font-weight:600;border-radius:var(--r-ctl);min-height:44px;transition:box-shadow .15s,background-color .15s,transform .15s}
+.steps .ic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
 .steps .full{display:none}
-.steps a.is-active{color:var(--acc-text);box-shadow:var(--clay-pressed);background:var(--field)}
-.steps a:active{transform:scale(.97)}
+.steps{position:relative}
+.steps .is-active{color:var(--acc-text)}
+.tab-pill{position:absolute;left:0;top:0;width:0;height:0;border-radius:var(--r-ctl);background:var(--field);box-shadow:var(--clay-pressed);pointer-events:none;opacity:0;transition:transform .28s cubic-bezier(.2,.8,.2,1),width .28s cubic-bezier(.2,.8,.2,1),opacity .15s}
+.tab-pill.on{opacity:1}
+.steps [role=tab]:active{transform:scale(.97)}
 @media (max-width:819px){
   .steps{position:fixed;z-index:30;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));padding:6px;background:var(--surface);border-radius:28px;box-shadow:var(--clay);justify-content:space-between}
-  .steps a{flex:1 1 0;flex-direction:column;gap:2px;min-height:56px;font-size:12px;padding:6px 0;min-width:44px}
+  .steps [role=tab]{flex:1 1 0;flex-direction:column;gap:2px;min-height:56px;font-size:12px;padding:6px 0;min-width:44px}
   .steps .num{display:none}
 }
 @media (min-width:820px){
-  .steps a{padding:0 14px;font-size:15px}
+  .steps [role=tab]{padding:0 14px;font-size:15px}
   .steps .ic,.steps .short{display:none}
   .steps .full{display:inline}
   .steps .num{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--field);box-shadow:var(--clay-inset);font-size:13px;font-weight:800;color:var(--mut)}
-  .steps a.is-active .num{background:var(--acc);box-shadow:var(--clay-acc);color:var(--acc-ink)}
-  .steps a:hover:not(.is-active){color:var(--ink)}
+  .steps .is-active .num{background:var(--acc);box-shadow:var(--clay-acc);color:var(--acc-ink)}
+  .steps [role=tab]:hover:not(.is-active){color:var(--ink)}
 }
 
 main{max-width:1120px;margin:0 auto;padding:18px 12px 0}
-section{scroll-margin-top:96px;background:var(--surface);border-radius:var(--r-card);padding:20px 16px 22px;margin:0 0 20px;box-shadow:var(--clay)}
+section{background:var(--surface);border-radius:var(--r-card);padding:20px 16px 22px;margin:0 0 20px;box-shadow:var(--clay)}
 @media (min-width:820px){section{padding:28px 32px 32px}main{padding:26px 20px 0}.top{margin:14px auto 0;max-width:1120px;padding-left:12px}}
 @media (min-width:1160px){.top{max-width:1120px}}
 
@@ -237,6 +243,9 @@ button.small{min-height:44px;padding:8px 16px;font-size:14px;border-radius:16px}
 .sel-box .none{color:var(--mut);font-size:14px;font-weight:500}
 .sel-box textarea{margin-top:4px}
 .sel-box label{margin:6px 0}
+.sel-box .color-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sel-box input[type=color]{width:100%;height:44px;padding:4px;cursor:pointer}
+.sel-box select{width:100%}
 .compose-side details{margin:10px 0;background:var(--surface);border-radius:var(--r-ctl);box-shadow:var(--clay-sm);padding:0 14px}
 .compose-side details>summary{position:relative;display:flex;align-items:center;min-height:48px;font-size:15px!important;font-weight:700;padding-right:36px}
 .compose-side details>summary::after{content:"";position:absolute;right:0;top:50%;width:26px;height:26px;margin-top:-13px;border-radius:50%;background:var(--field) var(--arrow) center/12px no-repeat;box-shadow:var(--clay-inset);transition:transform .2s}
@@ -254,12 +263,74 @@ button.small{min-height:44px;padding:8px 16px;font-size:14px;border-radius:16px}
 }
 @media (max-width:899px){.compose-card.wt .cv-wrap{max-height:70vh}}
 
+/* 내 폰트 */
+.myfont-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+.myfont-list li{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:var(--r-ctl);background:var(--surface);box-shadow:var(--clay-sm)}
+.myfont-list .mf-name{flex:1;min-width:0;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.myfont-list .mf-tag{font-size:12px;color:var(--mut);white-space:nowrap}
+
 /* 내보내기 */
 #sec-export .row-btns{margin-top:18px}
 
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
   *,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important}
-  button:active:not(:disabled),.steps a:active{transform:none}
+  button:active:not(:disabled),.steps [role=tab]:active{transform:none}
   .panel-card:hover{transform:none}
+}
+
+/* 탭 배지, 토스트 */
+.tab-badge{position:absolute;top:2px;right:6px;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--acc);color:var(--acc-ink);font-size:12px;font-weight:800;line-height:20px;text-align:center;box-shadow:var(--clay-acc)}
+@media (min-width:820px){.tab-badge{position:static;margin-left:2px}}
+@media (max-width:819px){.tab-badge{right:calc(50% - 26px)}}
+.toast{position:fixed;z-index:40;left:12px;right:12px;bottom:calc(96px + env(safe-area-inset-bottom));max-width:480px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px 12px 18px;background:var(--surface);border-radius:24px;box-shadow:var(--clay);font-weight:600}
+@media (min-width:820px){.toast{bottom:24px}}
+
+/* ===== 애니메이션 (transform/opacity만, reduced-motion이면 모두 꺼짐) ===== */
+:root{--ease:cubic-bezier(.2,.8,.2,1);--spring:cubic-bezier(.34,1.56,.64,1)}
+/* 탭 전환 */
+@keyframes tabIn{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes tabOut{to{opacity:0;transform:translateY(-6px)}}
+section.tab-in{animation:tabIn .22s var(--ease) both}
+section.tab-out{animation:tabOut .12s ease-in both;pointer-events:none}
+/* 카드 차례로 등장 */
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.rise{animation:rise .26s var(--ease) both;animation-delay:calc(var(--i,0)*40ms)}
+/* 버튼: 눌림은 빠르게, 놓으면 살짝 튕김 */
+button,.steps [role=tab]{transition:transform .18s var(--spring),box-shadow .15s,background-color .15s}
+button:active:not(:disabled),.steps [role=tab]:active{transform:scale(.96);transition-duration:.06s}
+/* 생성 */
+#progress-bar{transition:width .35s var(--ease)}
+@keyframes pop{0%{transform:scale(.9);box-shadow:0 0 0 0 rgba(255,140,90,.7)}55%{transform:scale(1.03)}100%{transform:scale(1);box-shadow:0 0 0 14px rgba(255,140,90,0)}}
+.ph-img.pop{animation:pop .5s var(--ease)}
+@keyframes pulse{50%{transform:scale(1.03);opacity:.85}}
+.status.pulse{animation:pulse 1.6s ease-in-out infinite}
+/* 대화상자 */
+body.modal-open{overflow:hidden}
+.modal-back{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center;background:rgba(20,22,50,.45);animation:fadeIn .2s ease both}
+.modal{width:100%;max-width:440px;padding:22px 20px calc(20px + env(safe-area-inset-bottom));background:var(--surface);border-radius:28px 28px 0 0;box-shadow:var(--clay);animation:sheetUp .26s var(--ease) both}
+.modal-title{font-size:19px;margin:0 0 8px;font-weight:800}
+.modal-msg{margin:0 0 14px;color:var(--mut);font-weight:500;overflow-wrap:anywhere}
+.modal-field span{display:block}
+.modal-btns{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+.modal-btns button{flex:1 1 0}
+@media (min-width:600px){.modal-back{align-items:center}.modal{border-radius:28px;padding:26px;animation:popIn .22s var(--ease) both}.modal-btns button{flex:0 0 auto;min-width:96px}}
+.modal-back.closing{animation:fadeOut .18s ease both}
+.modal-back.closing .modal{animation:sheetDown .18s ease-in both}
+@media (min-width:600px){.modal-back.closing .modal{animation:popOut .18s ease-in both}}
+@keyframes fadeIn{from{opacity:0}}
+@keyframes fadeOut{to{opacity:0}}
+@keyframes sheetUp{from{transform:translateY(100%)}}
+@keyframes sheetDown{to{transform:translateY(100%)}}
+@keyframes popIn{from{opacity:0;transform:scale(.94)}}
+@keyframes popOut{to{opacity:0;transform:scale(.94)}}
+/* 토스트 */
+.toast{animation:toastIn .26s var(--ease) both;touch-action:pan-y;cursor:pointer}
+.toast.out{animation:toastOut .18s ease-in both}
+@keyframes toastIn{from{opacity:0;transform:translateY(24px)}}
+@keyframes toastOut{to{opacity:0;transform:translateY(24px)}}
+@media (prefers-reduced-motion:reduce){
+  section.tab-in,section.tab-out,.rise,.ph-img.pop,.status.pulse,.modal-back,.modal,.toast,.toast.out,.tab-pill{animation:none!important;transition:none!important}
+  button:active:not(:disabled),.steps [role=tab]:active{transform:none}
+  #progress-bar{transition:none}
 }
