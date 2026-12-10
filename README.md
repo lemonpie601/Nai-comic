@@ -5,28 +5,22 @@
 ## 파일 구성
 
 ```
-index.html
-app.js
-style.css
-functions/api/nai.js   # Cloudflare Pages Function (NovelAI 프록시)
-README.md
+public/index.html, app.js, style.css   # 화면 (정적 파일)
+src/worker.js   # Worker 진입점: /api/* 처리, 나머지는 public/
+src/nai.js      # NovelAI 프록시 (/api/nai)
+src/vault.js    # 암호화된 설정 보관함 (/api/vault, KV 바인딩 VAULT)
+wrangler.jsonc  # Worker 이름, 정적 파일 폴더, KV 바인딩
 ```
 
 외부 라이브러리(JSZip, mammoth.js, Noto Sans KR)는 cdnjs / jsDelivr에서 불러옵니다.
 
-## Cloudflare Pages 배포
+## Cloudflare Workers 배포
 
-방법 1. 대시보드에서 업로드
-1. Cloudflare 대시보드의 Workers & Pages에서 Pages 프로젝트를 만들고 "Direct Upload"를 고릅니다.
-2. 이 폴더(`index.html`, `app.js`, `style.css`, `functions/`, `README.md`)를 폴더 구조 그대로 드래그 앤 드롭합니다. `functions/api/nai.js` 경로가 유지되어야 `/api/nai`가 동작합니다.
-   (ZIP을 풀어 폴더째 올리세요. Functions는 대시보드 업로드에서 `functions` 폴더가 포함되어야 인식됩니다.)
+GitHub 저장소를 연결한 Workers 프로젝트는 push할 때마다 `npx wrangler deploy`로 자동 배포됩니다.
+`wrangler.jsonc`의 `name`은 Cloudflare에 만든 Worker 이름과 같아야 합니다.
 
-방법 2. Wrangler CLI
-```
-npx wrangler pages deploy . --project-name nai-comic
-```
-
-로컬 확인: `npx wrangler pages dev .` (프록시까지 동작) 또는 아무 정적 서버(프록시는 동작하지 않으므로 "직접 호출" 모드 사용).
+직접 배포: `npx wrangler deploy`
+로컬 확인: `npx wrangler dev` (프록시와 동기화까지 동작)
 
 ## 사용 순서
 
@@ -71,9 +65,7 @@ npx wrangler pages deploy . --project-name nai-comic
 **Cloudflare에서 한 번만 해 둘 것**
 
 1. 대시보드 → Storage & Databases → KV → Create namespace (이름 예: `nai-comic-vault`).
-2. Workers & Pages → 이 Pages 프로젝트 → Settings → Bindings → Add → KV namespace.
-   변수 이름 `VAULT`, 방금 만든 namespace 선택 → 저장.
-3. Deployments에서 최신 배포를 다시 배포(Retry deployment)해야 바인딩이 적용됩니다.
+2. 만든 namespace의 ID를 `wrangler.jsonc`의 `kv_namespaces`에 `VAULT`로 적고 push합니다. (대시보드에서 따로 바인딩을 추가할 필요 없음)
 
 연결하지 않으면 동기화 버튼을 눌렀을 때 "서버에 KV(VAULT)가 연결되지 않았습니다"라고 나옵니다.
 

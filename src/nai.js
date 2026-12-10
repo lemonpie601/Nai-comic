@@ -3,7 +3,7 @@
 // - 키/본문을 로그에 남기거나 저장하지 않습니다.
 const UPSTREAM = "https://image.novelai.net/ai/generate-image";
 
-export async function onRequestPost({ request }) {
+export async function naiHandler(request) {
   const auth = request.headers.get("Authorization") || "";
   if (!auth) {
     return new Response(JSON.stringify({ message: "Authorization 헤더가 없습니다." }), {
@@ -34,6 +34,6 @@ export async function onRequestPost({ request }) {
   });
 }
 
-export async function onRequestOptions() {
+export async function naiOptions() {
   return new Response(null, { status: 204 });
 }

@@ -16,7 +16,7 @@ function safeEqual(a, b) {
   return r === 0;
 }
 
-export async function onRequestPost({ request, env }) {
+export async function vaultHandler(request, env) {
   if (!env.VAULT) return json({ message: "서버에 KV(VAULT)가 연결되지 않았습니다. README의 동기화 설정을 확인하세요." }, 501);
   let body;
   try { body = await request.json(); } catch { return json({ message: "잘못된 요청입니다." }, 400); }

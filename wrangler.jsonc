@@ -1,8 +1,13 @@
 {
-  // Cloudflare Pages 설정. name은 Cloudflare의 Pages 프로젝트 이름과 같아야 합니다.
+  // Cloudflare Workers 설정. name은 Cloudflare의 Worker 프로젝트 이름과 같아야 합니다.
   "name": "nai-comic",
-  "pages_build_output_dir": ".",
+  "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
   "kv_namespaces": [
     {
       "binding": "VAULT",
