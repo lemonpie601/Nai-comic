@@ -1004,3 +1004,7 @@ label > .stepper{display:flex;width:max-content;margin-top:6px}
   .ctx-bar{max-width:calc(100vw - 16px);padding:4px}
 }
 @media (max-width:379px){ .ctx-bar>.tool{min-width:44px} .ctx-bar>.tool.icon{min-width:36px;width:36px} }
+/* 폰·태블릿: 아래 편집 막대에 있는 것은 세부 시트에서 빼서 겹치지 않게 */
+@media (max-width:1023px){
+  .inspector .sel-quick,.inspector .f-dup,.inspector .desk-del{display:none!important}
+}

@@ -2957,13 +2957,13 @@ function refreshSelBox(pi) {
     <div class="sel-full">`;
   html += `
 
-    <label>문구<textarea id="selta-${pi}" rows="2">${esc(ov.text)}</textarea></label>
-    ${ov.type === 'bubble' ? `<label>말풍선 모양 <select data-selp="style">${optHtml(BUBBLE_STYLES, ov.style || 'normal')}</select></label>` : ''}
+    <label class="f-dup">문구<textarea id="selta-${pi}" rows="2">${esc(ov.text)}</textarea></label>
+    ${ov.type === 'bubble' ? `<label class="f-dup">말풍선 모양 <select data-selp="style">${optHtml(BUBBLE_STYLES, ov.style || 'normal')}</select></label>` : ''}
     ${ov.type === 'bubble' && ov.style !== 'thought' && ov.style !== 'none' ? `<label>꼬리 굵기 <input type="range" data-selp="tailW" min="30" max="200" step="10" value="${Math.round((Number(ov.tailW) || 1) * 100)}"></label>` : ''}
     ${ov.type === 'bubble' ? linkCtlHtml(pi, ov) : ''}
-    ${ov.type === 'caption' ? `<label>캡션 모양 <select data-selp="style">${optHtml(CAPTION_STYLES, ov.style || 'box')}</select></label>` : ''}
+    ${ov.type === 'caption' ? `<label class="f-dup">캡션 모양 <select data-selp="style">${optHtml(CAPTION_STYLES, ov.style || 'box')}</select></label>` : ''}
     <label>폰트 <select data-selp="font">${fontOptionsHtml(ov.font || '', ov.type === 'sfx' ? '기본 (Noto Sans KR 굵게)' : '기본 (Noto Sans KR)')}</select></label>
-    <label>크기 <input type="range" data-selp="size" min="${range[0]}" max="${range[1]}" value="${ov.size}"></label>
+    <label class="f-dup">크기 <input type="range" data-selp="size" min="${range[0]}" max="${range[1]}" value="${ov.size}"></label>
     ${ov.type === 'sfx' ? `<div class="sel-grid">
       <label>회전 <input type="range" data-selp="rot" min="-45" max="45" step="0.5" value="${ov.rot || 0}"></label>
       <label>외곽선 <input type="range" data-selp="strokeW" min="0" max="16" step="1" value="${Math.round(sfxStrokeW(ov))}"></label>
