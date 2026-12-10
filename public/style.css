@@ -710,3 +710,18 @@ html{scrollbar-color:color-mix(in srgb,var(--mut) 45%,transparent) transparent;s
 .sl input[type=number]{margin:0;text-align:center;padding-inline:8px}
 .sl input[type=range]{margin:0}
 .sl input[type=number]::-webkit-inner-spin-button,.sl input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}.sl input[type=number]{-moz-appearance:textfield;appearance:textfield}
+
+/* ---------- 자체 콤보박스 ---------- */
+.cb{position:relative;display:block;margin-top:6px}
+.field-row .cb{flex:1 1 auto;margin:0}
+.cb>input{margin:0!important;padding-right:46px!important}
+.cb-btn{position:absolute;top:50%;right:6px;transform:translateY(-50%);display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:12px;background:transparent;color:var(--mut);cursor:pointer}
+.cb-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform var(--t) var(--ease)}
+.cb-btn:hover{background:var(--surface-2)}
+.cb.on .cb-btn svg{transform:rotate(180deg)}
+.cb.on>input{box-shadow:var(--clay-in),0 0 0 2px color-mix(in srgb,var(--acc) 55%,transparent)}
+.cb-list{z-index:130}
+.cb-empty{padding:10px 12px;font-size:13px;color:var(--mut)}
+.rowline .cb{margin:0}
+.rowline .cb>input{padding-right:40px!important}
+.rowline .cb-btn{width:32px;height:32px;right:4px}

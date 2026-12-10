@@ -2539,3 +2539,89 @@ function setBarHidden(v) { barHidden = v; const top = $('.top'); if (top) top.cl
   scan(document);
   new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) scan(n); }))).observe(document.body, { childList: true, subtree: true });
 })();
+
+/* ===== 자체 콤보박스 (입력 + 추천 목록) =====
+   list 속성이 있는 입력칸은 브라우저 기본 추천 대신 드롭다운 버튼과 자체 목록을 쓴다. 직접 입력도 그대로 된다. */
+(function customCombos() {
+  let open = null;
+  const optsOf = inp => { const dl = document.getElementById(inp._cb.list); return dl ? Array.from(dl.options).map(o => o.value).filter(Boolean) : []; };
+  function enhance(inp) {
+    if (inp._cb || !inp.getAttribute('list')) return;
+    const listId = inp.getAttribute('list');
+    inp.removeAttribute('list'); inp.setAttribute('autocomplete', 'off');
+    inp.setAttribute('role', 'combobox'); inp.setAttribute('aria-autocomplete', 'list'); inp.setAttribute('aria-expanded', 'false');
+    const wrap = document.createElement('span'); wrap.className = 'cb';
+    inp.after(wrap); wrap.append(inp);
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'cb-btn'; btn.tabIndex = -1; btn.setAttribute('aria-label', '목록 열기');
+    btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>';
+    wrap.append(btn);
+    inp._cb = { list: listId, wrap, btn };
+    btn.addEventListener('pointerdown', e => e.preventDefault());
+    btn.addEventListener('click', () => { if (open && open.inp === inp) close(); else { inp.focus(); show(inp, true); } });
+    inp.addEventListener('input', () => { if (open && open.inp === inp) render(); else if (document.activeElement === inp && inp.value) show(inp, false); });
+    inp.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown' && !(open && open.inp === inp)) { e.preventDefault(); show(inp, true); return; }
+      if (!(open && open.inp === inp)) return;
+      if (e.key === 'ArrowDown') { e.preventDefault(); setAct(open.act + 1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); setAct(open.act - 1); }
+      else if (e.key === 'Enter' && open.act >= 0) { e.preventDefault(); choose(open.items[open.act]); }
+      else if (e.key === 'Escape') { e.preventDefault(); close(); }
+      else if (e.key === 'Tab') close();
+    });
+    inp.addEventListener('blur', () => setTimeout(() => { if (open && open.inp === inp && !open.list.matches(':hover')) close(); }, 120));
+  }
+  function show(inp, all) {
+    close();
+    const list = document.createElement('div'); list.className = 'dd-list cb-list'; list.setAttribute('role', 'listbox'); list.id = 'cb-list-' + Math.random().toString(36).slice(2, 8);
+    document.body.append(list);
+    inp.setAttribute('aria-expanded', 'true'); inp.setAttribute('aria-controls', list.id); inp._cb.wrap.classList.add('on');
+    open = { inp, list, all, act: -1, items: [] };
+    list.addEventListener('pointerdown', e => e.preventDefault());
+    list.addEventListener('click', e => { const o = e.target.closest('.dd-opt'); if (o) choose(o.dataset.v); });
+    list.addEventListener('pointermove', e => { const o = e.target.closest('.dd-opt'); if (o) setAct(Number(o.dataset.i)); });
+    render(); place();
+    window.addEventListener('scroll', onScroll, true); window.addEventListener('resize', close);
+  }
+  const onScroll = e => { if (open && !open.list.contains(e.target)) place(); };
+  function place() {
+    if (!open) return;
+    const r = open.inp._cb.wrap.getBoundingClientRect(), vh = window.innerHeight, list = open.list;
+    const below = vh - r.bottom - 12, above = r.top - 12, up = below < 200 && above > below;
+    const lw = Math.min(Math.max(r.width, 260), window.innerWidth - 16); list.style.width = lw + 'px'; list.style.left = Math.max(8, Math.min(r.left, window.innerWidth - lw - 8)) + 'px';
+    list.style.maxHeight = Math.min(320, up ? above : below) + 'px';
+    list.style.top = up ? '' : (r.bottom + 6) + 'px'; list.style.bottom = up ? (vh - r.top + 6) + 'px' : '';
+    list.classList.toggle('up', up);
+  }
+  function render() {
+    const { inp, list } = open, q = inp.value.trim().toLowerCase();
+    let items = optsOf(inp);
+    if (!open.all && q) items = items.filter(v => v.toLowerCase().includes(q));
+    open.items = items; open.act = -1;
+    if (!items.length) { list.innerHTML = `<div class="cb-empty">${optsOf(inp).length ? '맞는 항목이 없어요. 입력한 값을 그대로 써요.' : '추천 목록이 없어요. 직접 입력하세요.'}</div>`; return; }
+    list.innerHTML = items.map((v, i) => `<div class="dd-opt" role="option" id="${list.id}-${i}" data-i="${i}" data-v="${esc(v)}" ${v === inp.value ? 'aria-selected="true"' : ''}>${esc(v)}</div>`).join('');
+    const k = items.indexOf(inp.value); if (k >= 0) setAct(k, true);
+  }
+  function setAct(i, quiet) {
+    if (!open || !open.items.length) return;
+    i = Math.max(0, Math.min(open.items.length - 1, i)); open.act = i;
+    const os = open.list.querySelectorAll('.dd-opt');
+    os.forEach((x, k) => x.classList.toggle('act', k === i));
+    open.inp.setAttribute('aria-activedescendant', os[i].id);
+    if (!quiet || true) os[i].scrollIntoView({ block: 'nearest' });
+  }
+  function choose(v) {
+    if (!open) return; const inp = open.inp;
+    inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true }));
+    close();
+  }
+  function close() {
+    if (!open) return;
+    const { inp, list } = open; open = null;
+    inp.setAttribute('aria-expanded', 'false'); inp.removeAttribute('aria-activedescendant'); inp._cb.wrap.classList.remove('on');
+    list.remove();
+    window.removeEventListener('scroll', onScroll, true); window.removeEventListener('resize', close);
+  }
+  const scan = root => (root.querySelectorAll ? Array.from(root.querySelectorAll('input[list]')) : []).concat(root.matches && root.matches('input[list]') ? [root] : []).forEach(enhance);
+  scan(document);
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) scan(n); }))).observe(document.body, { childList: true, subtree: true });
+})();

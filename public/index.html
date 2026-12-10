@@ -101,9 +101,9 @@
       <div class="group-body">
       <div class="field secret"><label for="s-naiKey">API 키 (Persistent API Token)</label><div class="field-row"><input type="password" id="s-naiKey" autocomplete="off" spellcheck="false" placeholder="pst-..."><button type="button" class="icon-btn" data-reveal="s-naiKey" aria-label="키 보기"><svg aria-hidden="true"><use href="#i-eye"/></svg></button></div></div>
       <div class="grid2">
-        <label>모델<input type="text" id="s-naiModel" list="dl-model" spellcheck="false"></label>
+        <label class="span2">모델<input type="text" id="s-naiModel" list="dl-model" spellcheck="false"></label>
         <datalist id="dl-model"><option value="nai-diffusion-5-full"><option value="nai-diffusion-4-5-full"><option value="nai-diffusion-4-full"></datalist>
-        <label>호출 방식
+        <label class="span2">호출 방식
           <select id="s-naiMode"><option value="proxy">프록시(/api/nai)</option><option value="direct">직접 호출</option></select>
         </label>
         <label class="span2">샘플러
