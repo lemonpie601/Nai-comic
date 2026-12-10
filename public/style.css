@@ -989,3 +989,18 @@ label > .stepper{display:flex;width:max-content;margin-top:6px}
   body.cx-typing .ctx-bar,body.cx-typing .cx-pop,body.cx-typing .rail{display:none!important}
 }
 @media (min-width:600px) and (max-width:1023px){ .cx-pop{left:calc(50% - 260px + 44px);right:auto;width:520px} }
+@media (max-width:1023px){
+  .ctx-bar .cx-size{flex:0 0 auto;gap:0;height:44px;padding:0 3px}
+  .ctx-bar .cx-size .tool{flex:0 0 34px;width:34px;min-width:34px;height:38px;min-height:38px;padding:0;border-radius:11px}
+  .ctx-bar .cx-size-v{flex:0 0 auto;min-width:2.2em}
+  .ctx-bar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .ctx-bar::-webkit-scrollbar{display:none}
+  .ctx-bar>.tool{flex:0 0 auto}
+}
+@media (max-width:379px){ .ctx-bar>.tool{min-width:46px;padding:4px 4px} }
+@media (max-width:1023px){
+  .ctx-bar>.tool{min-width:48px;padding:4px 4px}
+  .ctx-bar>.tool.icon{min-width:40px;width:40px}
+  .ctx-bar{max-width:calc(100vw - 16px);padding:4px}
+}
+@media (max-width:379px){ .ctx-bar>.tool{min-width:44px} .ctx-bar>.tool.icon{min-width:36px;width:36px} }
