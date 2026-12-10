@@ -2413,3 +2413,113 @@ function setBarHidden(v) { barHidden = v; const top = $('.top'); if (top) top.cl
     });
   }, { passive: true });
 })();
+
+/* ===== 자체 드롭다운 =====
+   원래 <select>는 숨겨 두고 값과 change 이벤트의 기준으로 쓴다. 화면에는 버튼과 목록(폰은 바텀시트)을 그린다. */
+(function customSelects() {
+  const desc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+  const idesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'selectedIndex');
+  let open = null, seq = 0;
+  const label = sel => { const o = sel.options[sel.selectedIndex]; return o ? o.textContent : ''; };
+  function refresh(sel) {
+    const w = sel._dd; if (!w) return;
+    const o = sel.options[sel.selectedIndex];
+    w.btn.querySelector('.dd-val').textContent = label(sel) || '선택';
+    w.btn.querySelector('.dd-val').setAttribute('style', (o && o.getAttribute('style')) || '');
+    w.btn.disabled = sel.disabled;
+    w.root.hidden = sel.hidden;
+  }
+  function enhance(sel) {
+    if (sel._dd || sel.classList.contains('sr-select') || sel.closest('.dd')) return;
+    const id = 'dd' + (++seq);
+    const root = document.createElement('div'); root.className = 'dd';
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'dd-btn';
+    btn.setAttribute('aria-haspopup', 'listbox'); btn.setAttribute('aria-expanded', 'false');
+    const lab = sel.closest('label'); const ltxt = lab ? Array.from(lab.childNodes).filter(n => n.nodeType === 3).map(n => n.textContent).join(' ').trim() : (sel.getAttribute('aria-label') || '');
+    if (ltxt) btn.setAttribute('aria-label', ltxt);
+    btn.innerHTML = '<span class="dd-val"></span><svg class="dd-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>';
+    sel.after(root); root.append(btn); root.append(sel);
+    sel.classList.add('dd-native'); sel.tabIndex = -1; sel.setAttribute('aria-hidden', 'true');
+    sel._dd = { root, btn, id };
+    Object.defineProperty(sel, 'value', { configurable: true, get() { return desc.get.call(this); }, set(v) { desc.set.call(this, v); refresh(this); } });
+    Object.defineProperty(sel, 'selectedIndex', { configurable: true, get() { return idesc.get.call(this); }, set(v) { idesc.set.call(this, v); refresh(this); } });
+    new MutationObserver(() => refresh(sel)).observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ['selected', 'disabled', 'hidden', 'style'] });
+    sel.addEventListener('change', () => refresh(sel));
+    sel.addEventListener('focus', () => btn.focus());
+    btn.addEventListener('click', e => { e.preventDefault(); open && open.sel === sel ? close() : show(sel); });
+    btn.addEventListener('keydown', e => {
+      if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(e.key)) { e.preventDefault(); show(sel); }
+    });
+    if (lab) lab.addEventListener('click', e => { if (e.target === lab) { e.preventDefault(); btn.focus(); } });
+    refresh(sel);
+  }
+  function pick(sel, i) {
+    if (i < 0 || sel.options[i].disabled) return;
+    const changed = idesc.get.call(sel) !== i;
+    idesc.set.call(sel, i); refresh(sel);
+    if (changed) { sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); }
+  }
+  function show(sel) {
+    close(true);
+    sel.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));   // 폰트 미리보기 CSS 불러오기 등 기존 훅
+    const { btn } = sel._dd, phone = matchMedia('(max-width:599px)').matches;
+    const back = document.createElement('div'); back.className = 'dd-back' + (phone ? ' sheet' : '');
+    const list = document.createElement('div'); list.className = 'dd-list'; list.setAttribute('role', 'listbox'); list.id = sel._dd.id + '-list'; list.tabIndex = -1;
+    if (btn.getAttribute('aria-label')) list.setAttribute('aria-label', btn.getAttribute('aria-label'));
+    if (phone) { const h = document.createElement('div'); h.className = 'dd-title'; h.textContent = btn.getAttribute('aria-label') || '선택'; list.append(h); }
+    Array.from(sel.options).forEach((o, i) => {
+      const it = document.createElement('div'); it.className = 'dd-opt'; it.setAttribute('role', 'option'); it.id = `${sel._dd.id}-o${i}`;
+      it.dataset.i = i; it.textContent = o.textContent || ' ';
+      if (o.getAttribute('style')) it.setAttribute('style', o.getAttribute('style'));
+      if (o.disabled) it.setAttribute('aria-disabled', 'true');
+      if (i === sel.selectedIndex) it.setAttribute('aria-selected', 'true');
+      list.append(it);
+    });
+    back.append(list); document.body.append(back);
+    btn.setAttribute('aria-expanded', 'true'); btn.setAttribute('aria-controls', list.id); btn.classList.add('on');
+    if (!phone) {
+      const r = btn.getBoundingClientRect(), vh = window.innerHeight, below = vh - r.bottom - 12, above = r.top - 12;
+      const up = below < 240 && above > below;
+      list.style.left = Math.max(8, Math.min(r.left, window.innerWidth - Math.max(r.width, 200) - 8)) + 'px';
+      list.style.minWidth = r.width + 'px'; list.style.maxWidth = Math.max(r.width, Math.min(420, window.innerWidth - 16)) + 'px';
+      list.style.maxHeight = Math.min(360, up ? above : below) + 'px';
+      if (up) { list.style.bottom = (vh - r.top + 6) + 'px'; list.classList.add('up'); } else list.style.top = (r.bottom + 6) + 'px';
+    }
+    let act = Math.max(0, sel.selectedIndex), typed = '', typedT = 0;
+    const opts = () => Array.from(list.querySelectorAll('.dd-opt'));
+    const setAct = i => { const os = opts(); i = Math.max(0, Math.min(os.length - 1, i)); act = i; os.forEach((x, k) => x.classList.toggle('act', k === i)); const a = os[i]; if (a) { list.setAttribute('aria-activedescendant', a.id); a.scrollIntoView({ block: 'nearest' }); } };
+    setAct(act);
+    list.addEventListener('pointermove', e => { const o = e.target.closest('.dd-opt'); if (o) setAct(Number(o.dataset.i)); });
+    list.addEventListener('click', e => { const o = e.target.closest('.dd-opt'); if (!o || o.getAttribute('aria-disabled')) return; pick(sel, Number(o.dataset.i)); close(); });
+    back.addEventListener('pointerdown', e => { if (e.target === back) { e.preventDefault(); close(); } });
+    const onKey = e => {
+      if (e.key === 'Escape' || e.key === 'Tab') { if (e.key === 'Escape') e.preventDefault(); close(); return; }
+      if (e.key === 'ArrowDown') { e.preventDefault(); setAct(act + 1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); setAct(act - 1); }
+      else if (e.key === 'Home') { e.preventDefault(); setAct(0); }
+      else if (e.key === 'End') { e.preventDefault(); setAct(1e9); }
+      else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(sel, act); close(); }
+      else if (e.key.length === 1) {
+        const now = Date.now(); typed = (now - typedT < 700 ? typed : '') + e.key.toLowerCase(); typedT = now;
+        const k = opts().findIndex(o => o.textContent.toLowerCase().startsWith(typed)); if (k >= 0) setAct(k);
+      }
+    };
+    document.addEventListener('keydown', onKey, true);
+    const onScroll = e => { if (!list.contains(e.target)) close(); };
+    if (!phone) { window.addEventListener('scroll', onScroll, true); window.addEventListener('resize', close); }
+    open = { sel, back, onKey, onScroll };
+    list.focus({ preventScroll: true });
+  }
+  function close(silent) {
+    if (!open) return;
+    const { sel, back, onKey, onScroll } = open; open = null;
+    document.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('scroll', onScroll, true); window.removeEventListener('resize', close);
+    sel._dd.btn.setAttribute('aria-expanded', 'false'); sel._dd.btn.classList.remove('on');
+    if (reducedMotion() || silent) back.remove(); else { back.classList.add('closing'); setTimeout(() => back.remove(), 140); }
+    if (!silent) sel._dd.btn.focus({ preventScroll: true });
+  }
+  const scan = root => { (root.matches && root.matches('select') ? [root] : Array.from((root.querySelectorAll ? root : document).querySelectorAll('select'))).forEach(enhance); };
+  scan(document);
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType === 1) scan(n); }))).observe(document.body, { childList: true, subtree: true });
+})();
