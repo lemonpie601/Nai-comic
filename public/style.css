@@ -872,5 +872,5 @@ label .stepper{margin-top:6px}
 .num-rec .rec-btn[hidden]{display:none}
 .beat-hint{margin-left:0;margin-right:0}
 .stepper{height:48px;box-sizing:border-box;padding:6px}
-.stepper input,#in-wwidth{width:3.6em;height:36px}
+.stepper input{width:3.6em;height:36px}
 label > .stepper{display:flex;width:max-content;margin-top:6px}
