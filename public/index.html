@@ -399,7 +399,7 @@
 <!-- 5. 내보내기 -->
 <section id="sec-export" data-tab="export" role="tabpanel" aria-labelledby="tab-export" hidden>
   <div class="screen-head">
-    <div><h2>내보내기</h2><p class="help">완성한 페이지를 JPG와 ZIP으로 받아요.</p></div>
+    <div><h2>내보내기</h2><p class="help">완성한 페이지를 WebP·PNG·JPG 이미지나 ZIP으로 받아요.</p></div>
   </div>
   <div class="export-layout">
     <div class="card preview-card">
@@ -408,6 +408,13 @@
     </div>
     <div class="card ex-card">
       <p class="callout" id="ex-summary"></p>
+      <div class="ex-fmt-row"><span class="ex-fmt-t" id="ex-fmt-t">파일 형식</span>
+        <div class="seg ex-fmt" role="radiogroup" aria-labelledby="ex-fmt-t">
+          <button type="button" role="radio" data-exfmt="webp">WebP</button>
+          <button type="button" role="radio" data-exfmt="png">PNG</button>
+          <button type="button" role="radio" data-exfmt="jpg">JPG</button>
+        </div>
+      </div>
       <label>ZIP 안 폴더 이름<input type="text" id="ex-folder" placeholder="2026012345 홍길동 B 기말과제"></label>
       <label class="exp-wt" hidden>조각 최대 높이
         <select id="ex-slice"><option value="1280">1280px</option><option value="1600">1600px</option><option value="2000">2000px</option></select>

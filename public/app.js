@@ -1514,6 +1514,14 @@ function bindInput() {
   sf.addEventListener('change', () => { project.sfxFont = sf.value; saveProject(); ensureOvFonts([], sf.value); });
   $('#ex-folder').value = project.folder || '';
   $('#ex-folder').addEventListener('input', e => { project.folder = e.target.value; saveProject(); });
+  // 파일 형식 (WebP / PNG / JPG)
+  const syncExFmt = () => $$('[data-exfmt]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.exfmt === exFmt())));
+  $$('[data-exfmt]').forEach(b => b.addEventListener('click', () => {
+    project.exFmt = b.dataset.exfmt; saveProject(); syncExFmt(); updateExportUI();
+    if (curPage >= 0 && project.pages[curPage]) $('#btn-page-jpg').textContent = isWT(project.pages[curPage]) ? `긴 ${EXT_UP()}로 저장` : `이 페이지 ${EXT_UP()}`;
+    $$('#ex-preview figcaption').forEach((f, i) => { if (!isWT(project.pages[i])) f.textContent = `p${pad2(i + 1)}.${exExt()}`; });
+  }));
+  syncExFmt();
   $('#in-file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; loadScriptFile(f); });
   $('#btn-split').addEventListener('click', splitScript);
 }
@@ -1526,7 +1534,7 @@ function applyFormatUI() {
 function updateExportUI() {
   const wt = isWT(project.pages[0]);
   $$('.exp-wt').forEach(e => { e.hidden = !wt; });
-  $('#btn-zip').textContent = wt ? 'ZIP 다운로드 (조각 JPG)' : 'ZIP 다운로드';
+  $('#btn-zip').textContent = wt ? `ZIP 다운로드 (조각 ${EXT_UP()})` : 'ZIP 다운로드';
 }
 function setStatus(sel_, msg, err) { const el = $(sel_); el.textContent = msg; el.classList.toggle('err', !!err); }
 
@@ -2580,7 +2588,7 @@ function renderCompose() {
       <input type="range" min="0" max="1" step="0.01" value="${p.cropX ?? 0.5}" data-crop="x" data-q="${qi}" aria-label="${qi + 1}컷 가로 위치">
       <input type="range" min="0" max="1" step="0.01" value="${p.cropY ?? 0.5}" data-crop="y" data-q="${qi}" aria-label="${qi + 1}컷 세로 위치"></label>`).join('') + '<p class="note">왼쪽은 가로, 오른쪽은 세로 위치예요.</p>';
   renderFxList(pg);
-  $('#btn-page-jpg').textContent = isWT(pg) ? '긴 JPG로 저장' : '이 페이지 JPG';
+  $('#btn-page-jpg').textContent = isWT(pg) ? `긴 ${EXT_UP()}로 저장` : `이 페이지 ${EXT_UP()}`;
   attachCanvas(curPage); refreshSelBox(curPage); applyZoom(); drawCanvas(curPage);
   $('#stage').scrollTop = prevScroll.t; $('#stage').scrollLeft = prevScroll.l;
   renderQueue(); updateHistBtns();
@@ -3238,9 +3246,21 @@ async function renderPageCanvas(pi) {
   drawPage(c.getContext('2d'), pi, false);
   return c;
 }
+/* 저장 형식 */
+const EX_FMT = { webp: { mime: 'image/webp', q: 0.92 }, png: { mime: 'image/png' }, jpg: { mime: 'image/jpeg', q: 0.92 } };
+const exFmt = () => EX_FMT[project.exFmt] ? project.exFmt : 'jpg';
+const exExt = () => exFmt();
+const EXT_UP = () => exFmt() === 'webp' ? 'WebP' : exFmt().toUpperCase();
+function canvasBlob(c) {
+  const f = EX_FMT[exFmt()];
+  return new Promise((res, rej) => c.toBlob(b => {
+    if (!b) return rej(new Error('이미지를 만들지 못했어요. 캔버스가 너무 크면 PNG 대신 JPG나 WebP를 써 보세요.'));
+    if (b.type !== f.mime) return rej(new Error(`이 브라우저는 ${EXT_UP()} 저장을 지원하지 않아요. 다른 형식을 골라 주세요.`));
+    res(b);
+  }, f.mime, f.q));
+}
 async function renderPageBlob(pi) {
-  const c = await renderPageCanvas(pi);
-  return new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
+  return canvasBlob(await renderPageCanvas(pi));
 }
 /* 웹툰 조각 컷 선 계산: 말풍선/캡션/효과음을 가로지르면 최대 400px 위로 올린다 */
 function planSlices(pg, maxH) {
@@ -3264,13 +3284,14 @@ async function sliceBlobs(pi, maxH) {
   for (let i = 0; i < cuts.length - 1; i++) {
     const h = cuts[i + 1] - cuts[i], c = document.createElement('canvas'); c.width = full.width; c.height = h;
     c.getContext('2d').drawImage(full, 0, cuts[i], full.width, h, 0, 0, full.width, h);
-    out.push(await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92)));
+    out.push(await canvasBlob(c));
   }
   return out;
 }
 async function exportSingleLong() {
   const btn = $('#btn-single'); btn.disabled = true;
-  try { setStatus('#export-status', '긴 JPG 렌더링 중...'); download(await renderPageBlob(0), 'webtoon.jpg'); setStatus('#export-status', '완료: webtoon.jpg'); showToast('webtoon.jpg를 저장했어요.'); }
+  const nm = `webtoon.${exExt()}`;
+  try { setStatus('#export-status', `긴 ${EXT_UP()} 렌더링 중...`); download(await renderPageBlob(0), nm); setStatus('#export-status', '완료: ' + nm); showToast(nm + '를 저장했어요.'); }
   catch (e) { console.error(e); setStatus('#export-status', e.message, true); }
   btn.disabled = false;
 }
@@ -3279,7 +3300,7 @@ function download(blob, name) {
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 const pad2 = n => String(n).padStart(2, '0');
-async function exportPageJpg(pi) { download(await renderPageBlob(pi), `p${pad2(pi + 1)}.jpg`); }
+async function exportPageJpg(pi) { try { download(await renderPageBlob(pi), `p${pad2(pi + 1)}.${exExt()}`); } catch (e) { showToast(e.message); } }
 function safeName(s) { return (s || '').replace(/[\\/:*?"<>|]/g, '').trim(); }
 async function exportZip() {
   if (!project.pages.length) { setStatus('#export-status', '내보낼 페이지가 없습니다.', true); return; }
@@ -3290,7 +3311,7 @@ async function exportZip() {
     if (isWT(project.pages[0])) {
       setStatus('#export-status', '웹툰을 조각내는 중...');
       const blobs = await sliceBlobs(0, Number($('#ex-slice').value) || 1280);
-      blobs.forEach((b, i) => dir.file(`${String(i + 1).padStart(3, '0')}.jpg`, b));
+      blobs.forEach((b, i) => dir.file(`${String(i + 1).padStart(3, '0')}.${exExt()}`, b));
       const blob = await zip.generateAsync({ type: 'blob' });
       download(blob, folder + '.zip');
       setStatus('#export-status', `완료: ${folder}.zip (${blobs.length}장, ${(blob.size / 1024 / 1024).toFixed(1)}MB)`); showToast('ZIP을 저장했어요.');
@@ -3298,7 +3319,7 @@ async function exportZip() {
     }
     for (let i = 0; i < project.pages.length; i++) {
       setStatus('#export-status', `${i + 1}/${project.pages.length} 페이지 렌더링 중...`);
-      dir.file(`p${pad2(i + 1)}.jpg`, await renderPageBlob(i));
+      dir.file(`p${pad2(i + 1)}.${exExt()}`, await renderPageBlob(i));
     }
     const blob = await zip.generateAsync({ type: 'blob' });
     download(blob, folder + '.zip');
@@ -3482,7 +3503,7 @@ async function renderExportPreview() {
   const st = panelStats();
   $('#ex-count').textContent = st.total ? (isWT(project.pages[0]) ? '웹툰 1개' : `${st.pages}페이지`) : '';
   if (!project.pages.length) { box.innerHTML = emptyHtml('compose', '아직 내보낼 페이지가 없어요.', 'input', '콘티 입력으로'); return; }
-  box.innerHTML = project.pages.map((pg, i) => `<figure><div class="ex-img ${isWT(pg) ? 'wt' : ''}" id="exp-${i}"></div><figcaption>${isWT(pg) ? '웹툰 스트립' : 'p' + pad2(i + 1) + '.jpg'}</figcaption></figure>`).join('');
+  box.innerHTML = project.pages.map((pg, i) => `<figure><div class="ex-img ${isWT(pg) ? 'wt' : ''}" id="exp-${i}"></div><figcaption>${isWT(pg) ? '웹툰 스트립' : 'p' + pad2(i + 1) + '.' + exExt()}</figcaption></figure>`).join('');
   for (let i = 0; i < project.pages.length; i++) {
     const pg = project.pages[i], geo = pageGeom(pg);
     const k = Math.min(1, 600 / geo.W), c = document.createElement('canvas');
