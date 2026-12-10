@@ -73,3 +73,13 @@ button.small{min-height:36px;padding:6px 10px;font-size:13px}
   .rowline .sp{flex-basis:80px}
 }
 .chk{display:flex;align-items:center;gap:8px;margin:6px 0}.chk input{width:auto;margin:0}
+
+[hidden]{display:none!important}
+.wt-ctl{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:flex-end;margin-bottom:6px}
+.wt-ctl label{margin:0;flex:1 1 150px}
+.wt-ctl label.chip{flex:0 0 auto}
+.compose-card.wt{grid-template-columns:minmax(0,560px) 1fr;align-items:start}
+.compose-card.wt .cv-wrap{max-height:80vh;overflow-y:auto;overflow-x:hidden;border:1px solid #999;background:#ddd}
+.compose-card.wt canvas{border:0}
+.compose-card.wt .compose-side{position:sticky;top:8px}
+@media (max-width:820px){.compose-card.wt{grid-template-columns:1fr}.compose-card.wt .compose-side{position:static}.compose-card.wt .cv-wrap{max-height:70vh}}

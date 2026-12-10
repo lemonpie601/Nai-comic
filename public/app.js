@@ -31,6 +31,7 @@ const DEFAULT_SETTINGS = () => ({
     { name: '하운', prompt: DEFAULTS_TEXT.HAUN },
   ],
   demo: false,
+  delayMin: 2, delayMax: 10,
 });
 
 /* ===== 페이지 템플릿 (1500x2121, 바깥 여백 90, 간격 30) ===== */
@@ -67,9 +68,29 @@ const TEMPLATES = {
 };
 const boxW = b => b[2] - b[0], boxH = b => b[3] - b[1];
 
-function panelSize(layoutId, idx) {
-  const t = TEMPLATES[layoutId] || TEMPLATES.p6a;
-  const b = t.boxes[idx] || t.boxes[0];
+/* ===== 웹툰 스트립 레이아웃 ===== */
+const WT = { H: { s: 0.55, m: 0.8, l: 1.1, xl: 1.5 }, GAP: { tight: 40, normal: 120, long: 400 }, PAD: 120, MARGIN: 40, BORDER: 4 };
+const isWT = pg => !!pg && pg.layout === 'webtoon';
+const wtWidth = pg => clamp(Math.round(Number(pg && pg.width) || Number(project.webtoonW) || 800), 690, 1080);
+function wtGeom(pg) {
+  const W = wtWidth(pg), boxes = [], borders = [];
+  let y = WT.PAD;
+  pg.panels.forEach((p, i) => {
+    const bd = p.border !== false, m = bd ? WT.MARGIN : 0;
+    const h = Math.round(W * (WT.H[p.height] || WT.H.m));
+    boxes.push([m, y, W - m, y + h]); borders.push(bd);
+    y += h + (i < pg.panels.length - 1 ? (WT.GAP[p.gap_after] ?? WT.GAP.normal) : 0);
+  });
+  return { W, H: y + WT.PAD, boxes, borders };
+}
+function pageGeom(pg) {
+  if (isWT(pg)) return wtGeom(pg);
+  const t = TEMPLATES[pg.layout] || TEMPLATES.p6a;
+  return { W: PAGE_W, H: PAGE_H, boxes: t.boxes, borders: t.boxes.map(() => true) };
+}
+function panelSize(pg, idx) {
+  const boxes = pageGeom(pg).boxes;
+  const b = boxes[idx] || boxes[0];
   const ar = boxW(b) / boxH(b);
   let w = Math.sqrt(MAX_AREA * ar), h = w / ar;
   w = Math.max(64, Math.round(w / 64) * 64);
@@ -96,6 +117,7 @@ const imgCache = new Map();   // panelId -> {img, url, seed}
 let sel = null;               // {pi, id}
 let running = false, abortFlag = false;
 
+function validDelay(a, b) { a = Number(a); b = Number(b); return Number.isFinite(a) && Number.isFinite(b) && a >= 1 && b >= a && b <= 120; }
 function loadSettings() {
   const d = DEFAULT_SETTINGS();
   try {
@@ -105,6 +127,7 @@ function loadSettings() {
       m.llm = Object.assign(d.llm, s.llm || {});
       Object.keys(d.llm).forEach(k => { m.llm[k] = Object.assign(DEFAULT_SETTINGS().llm[k], (s.llm || {})[k] || {}); });
       if (!Array.isArray(m.chars)) m.chars = DEFAULT_SETTINGS().chars;
+      if (!validDelay(m.delayMin, m.delayMax)) { m.delayMin = 2; m.delayMax = 10; }
       return m;
     }
   } catch (e) { /* ignore */ }
@@ -113,10 +136,17 @@ function loadSettings() {
 const saveSettings = () => { try { localStorage.setItem(LS_SETTINGS, JSON.stringify(settings)); } catch (e) { console.warn(e); } try { scheduleAutoSync(); } catch (e) { /* not ready */ } };
 
 function newProject() {
-  return { id: uid(), script: '', pageCount: 2, range: '', extra: '', folder: '', pages: [] };
+  return { id: uid(), format: 'page', script: '', pageCount: 2, webtoonW: 800, panelCount: 12, sliceH: 1280, range: '', extra: '', folder: '', pages: [] };
+}
+function normProject(p) {
+  const d = newProject();
+  Object.keys(d).forEach(k => { if (p[k] === undefined) p[k] = d[k]; });
+  if (p.pages.length) p.format = isWT(p.pages[0]) ? 'webtoon' : 'page';   // format 없는 옛 프로젝트 = 페이지 만화
+  if (p.format !== 'webtoon') p.format = 'page';
+  return p;
 }
 function loadProject() {
-  try { const p = JSON.parse(localStorage.getItem(LS_PROJECT) || 'null'); if (p && Array.isArray(p.pages)) return p; } catch (e) { /* ignore */ }
+  try { const p = JSON.parse(localStorage.getItem(LS_PROJECT) || 'null'); if (p && Array.isArray(p.pages)) return normProject(p); } catch (e) { /* ignore */ }
   return newProject();
 }
 const saveProjectNow = () => { try { localStorage.setItem(LS_PROJECT, JSON.stringify(project)); } catch (e) { console.warn(e); } };
@@ -225,8 +255,22 @@ function capLayout(ov) {
   return { lines, fs, font, lh: fs * 1.35, w: tw + 30, h: lines.length * fs * 1.35 + 18 };
 }
 
+function overlayBBox(ov) {
+  if (ov.type === 'bubble') {
+    const L = bubbleLayout(ov), a = L.bw / 2, b = L.bh / 2;
+    return [Math.min(ov.x - a, ov.tx), Math.min(ov.y - b, ov.ty), Math.max(ov.x + a, ov.tx), Math.max(ov.y + b, ov.ty)];
+  }
+  if (ov.type === 'sfx') {
+    const L = sfxLayout(ov), r = (ov.rot || 0) * Math.PI / 180;
+    const hx = Math.abs(L.w / 2 * Math.cos(r)) + Math.abs(L.h / 2 * Math.sin(r)), hy = Math.abs(L.w / 2 * Math.sin(r)) + Math.abs(L.h / 2 * Math.cos(r));
+    return [ov.x - hx, ov.y - hy, ov.x + hx, ov.y + hy];
+  }
+  const L = capLayout(ov);
+  return [ov.x, ov.y, ov.x + L.w, ov.y + L.h];
+}
+
 /* ===== 오버레이 생성 / 동기화 ===== */
-function panelBox(pg, i) { const t = TEMPLATES[pg.layout] || TEMPLATES.p6a; return t.boxes[i]; }
+function panelBox(pg, i) { return pageGeom(pg).boxes[i]; }
 
 function placeBubble(pg, pi, panel, di, k, hasCap) {
   const b = panelBox(pg, pi); if (!b) return { x: 300, y: 300, tx: 300, ty: 400 };
@@ -299,10 +343,10 @@ function resetOverlays(pi) {
 function drawPage(ctx, pi, edit) {
   const pg = project.pages[pi];
   ctx.save();
-  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, PAGE_W, PAGE_H);
-  const t = TEMPLATES[pg.layout] || TEMPLATES.p6a;
+  const geo = pageGeom(pg);
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, geo.W, geo.H);
   pg.panels.forEach((p, i) => {
-    const b = t.boxes[i]; if (!b) return;
+    const b = geo.boxes[i]; if (!b) return;
     const w = boxW(b), h = boxH(b);
     const im = imgCache.get(p.id);
     ctx.save();
@@ -321,8 +365,11 @@ function drawPage(ctx, pi, edit) {
       }
     }
     ctx.restore();
-    ctx.strokeStyle = '#000'; ctx.lineWidth = 6; ctx.lineJoin = 'miter';
-    ctx.strokeRect(b[0] + 3, b[1] + 3, w - 6, h - 6);
+    if (geo.borders[i]) {
+      const lw = isWT(pg) ? WT.BORDER : 6;
+      ctx.strokeStyle = '#000'; ctx.lineWidth = lw; ctx.lineJoin = 'miter';
+      ctx.strokeRect(b[0] + lw / 2, b[1] + lw / 2, w - lw, h - lw);
+    }
   });
   const rank = { sfx: 0, caption: 1, bubble: 2 };
   const ovs = (pg.overlays || []).slice().sort((a, b) => rank[a.type] - rank[b.type]);
@@ -441,7 +488,19 @@ function bindSettings() {
     try { await idbClearAll(); } catch (e) { /* ignore */ }
     location.reload();
   });
-  $('#btn-demo').addEventListener('click', loadDemo);
+  $('#btn-demo').addEventListener('click', () => loadDemo('page'));
+  $('#btn-demo-wt').addEventListener('click', () => loadDemo('webtoon'));
+  const dMin = $('#s-delayMin'), dMax = $('#s-delayMax');
+  dMin.value = settings.delayMin; dMax.value = settings.delayMax;
+  const checkDelay = () => {
+    const ok = validDelay(dMin.value, dMax.value);
+    setStatus('#delay-status', ok ? '' : '최소 1초 이상, 최대는 최소 이상 120초 이하로 입력하세요.', !ok);
+    return ok;
+  };
+  [dMin, dMax].forEach(el => {
+    el.addEventListener('input', () => { if (checkDelay()) { settings.delayMin = Number(dMin.value); settings.delayMax = Number(dMax.value); saveSettings(); } });
+    el.addEventListener('change', () => { if (!checkDelay()) { dMin.value = settings.delayMin; dMax.value = settings.delayMax; setStatus('#delay-status', '잘못된 값이라 이전 값으로 되돌렸습니다.', true); } });
+  });
   initBackup();
   initSync();
   const hasKey = settings.naiKey || Object.values(settings.llm).some(v => v.key);
@@ -570,7 +629,7 @@ function initBackup() {
       settings = ns; saveSettings();
     }
     if (data.project && Array.isArray(data.project.pages)) {
-      project = data.project; saveProjectNow();
+      project = normProject(data.project); saveProjectNow();
       for (const [pid, rec] of Object.entries(data.images || {})) {
         try { const blob = await (await fetch(rec.data)).blob(); await idbPut(imgKey(pid), { blob, seed: rec.seed }); } catch (err) { console.warn(err); }
       }
@@ -610,11 +669,25 @@ function bindCharEvents() {
 
 /* ===== 대본 입력 ===== */
 function bindInput() {
-  const map = { 'in-script': 'script', 'in-pages': 'pageCount', 'in-range': 'range', 'in-extra': 'extra' };
+  const map = { 'in-script': 'script', 'in-pages': 'pageCount', 'in-panels': 'panelCount', 'in-range': 'range', 'in-extra': 'extra' };
   Object.entries(map).forEach(([id, k]) => {
     const el = $('#' + id); el.value = project[k] ?? '';
     el.addEventListener('input', () => { project[k] = el.type === 'number' ? Number(el.value) : el.value; saveProject(); });
   });
+  const fmt = $('#in-format'); fmt.value = project.format;
+  fmt.addEventListener('change', () => { project.format = fmt.value; saveProject(); applyFormatUI(); });
+  const ww = $('#in-wwidth'); ww.value = project.webtoonW;
+  ww.addEventListener('change', () => {
+    const v = clamp(Math.round(Number(ww.value) || 800), 690, 1080); ww.value = v; project.webtoonW = v; saveProject();
+    const pg = project.pages[0];
+    if (isWT(pg) && pg.width !== v) {
+      if (!confirm('이미 만든 웹툰의 캔버스 너비를 바꾸면 말풍선 위치가 초기화됩니다. 계속할까요?')) { ww.value = pg.width; project.webtoonW = pg.width; saveProject(); return; }
+      pg.width = v; resetOverlays(0); saveProjectNow(); renderStory(); renderCompose();
+    }
+  });
+  const sl = $('#ex-slice'); sl.value = String(project.sliceH || 1280);
+  sl.addEventListener('change', () => { project.sliceH = Number(sl.value); saveProject(); });
+  applyFormatUI();
   $('#ex-folder').value = project.folder || '';
   $('#ex-folder').addEventListener('input', e => { project.folder = e.target.value; saveProject(); });
   $('#in-file').addEventListener('change', async e => {
@@ -630,6 +703,17 @@ function bindInput() {
     } catch (err) { setStatus('#split-status', '파일을 읽지 못했습니다: ' + err.message, true); }
   });
   $('#btn-split').addEventListener('click', splitScript);
+}
+function applyFormatUI() {
+  const wt = project.format === 'webtoon';
+  $$('.fmt-page').forEach(e => { e.hidden = wt; });
+  $$('.fmt-wt').forEach(e => { e.hidden = !wt; });
+  updateExportUI();
+}
+function updateExportUI() {
+  const wt = isWT(project.pages[0]);
+  $$('.exp-wt').forEach(e => { e.hidden = !wt; });
+  $('#btn-zip').textContent = wt ? 'ZIP 다운로드 (조각 JPG)' : 'ZIP 다운로드';
 }
 function setStatus(sel_, msg, err) { const el = $(sel_); el.textContent = msg; el.classList.toggle('err', !!err); }
 
@@ -681,7 +765,57 @@ ${templateDescription()}
 
 Output the JSON object only.`;
 }
+function buildWebtoonSystemPrompt() {
+  const names = settings.chars.map(c => c.name).join(', ') || '(없음)';
+  return `You are a webtoon storyboard (콘티) assistant. You convert a Korean comic script into ONE long vertical-scroll webtoon strip: a sequence of full-width panels and NovelAI image prompts.
+Return STRICT JSON ONLY: no markdown fences, no commentary, no trailing commas.
+
+JSON schema:
+{"format":"webtoon","panels":[{
+  "shot":"ELS·부감",
+  "note":"한국어 연출 메모 (구도, 시선 방향, 컷의 역할)",
+  "characters":["진","유"],
+  "prompt":"english NovelAI scene prompt",
+  "negative_extra":"",
+  "dialogue":[{"speaker":"진","text":"……누구지."}],
+  "sfx":[{"text":"쏴아아"}],
+  "caption":"관도 옆 마을 주막. 신시.",
+  "height":"s" | "m" | "l" | "xl",
+  "gap_after":"tight" | "normal" | "long",
+  "border":true
+}]}
+
+Script format hints: the script has scene headers like "#1." followed by "장소 / 시간", narration (지문) lines, sound effect lines written as "— 효과음 —", and dialogue lines like 이름 (행동) : "대사". Parenthesized actions are acting directions: use them in the prompt/note, NOT in the dialogue text.
+
+Webtoon grammar:
+- One panel per beat. The strip is read top to bottom, so every panel is full width (no side-by-side panels).
+- "height": panel height relative to the width: s = 0.55 (short strip, quick reaction/insert), m = 0.8 (default), l = 1.1 (important moment), xl = 1.5 (reveals, big action, establishing shots). Use xl sparingly for reveals and action.
+- "gap_after": white space below the panel before the next one: tight = 40px (continuous action, quick succession), normal = 120px (default), long = 400px (time passing, tension, a pause before a reveal, scene change). The gap after the last panel is ignored.
+- "border": true = framed panel with a black border; false = borderless full-bleed panel. Use false for mood, atmosphere and emotional beats; true for ordinary beats.
+- Keep dialogue short per panel and put never more than 2-3 bubbles in one panel (split into more panels if needed). Bubbles will be placed over the image, so leave breathing room in the composition.
+
+Rules:
+1. Follow the script order. Keep scene location continuity: the same place gets the same setting/props/weather in every panel's prompt (re-state key location details in each prompt, since each panel is generated independently).
+2. Compose each prompt for a wide-to-tall full-width panel that matches the chosen "height" (s: wide, m: slightly wide, l: near square, xl: tall).
+3. Dialogue "text" must be copied EXACTLY as written in the script. Do not correct spelling or grammar: intentional baby talk or dialect (e.g. "밥 머거", "떨어져써") must stay as is. Keep ellipses as written. One dialogue entry per spoken line. Speaker is the character name as written.
+4. sfx "text" is copied from "— 효과음 —" lines (without the dashes). Put a sound effect on the panel where it happens. Empty list if none.
+5. caption: use for place/time narration boxes (e.g. the scene header "장소 / 시간" at the start of a scene, or short time-skip text). Empty string if none.
+6. "characters": names of characters visibly present in that panel. Only use these preset names: ${names}. Characters not in this list (extras) must be described briefly inside the scene prompt instead (e.g. "1boy, young scholar ..."). Panels with no visible person use [].
+7. "prompt": English NovelAI V5 style scene prompt mixing booru tags and short natural sentences. Start with the person-count tag (solo / duo / no humans / multiple people) then shot type and angle. Describe pose, action, expression, props, background, weather, lighting. Use weights like 1.4::key pose or lighting:: (and 1.3:: / 1.5::) for the most important 1-3 elements only. End with palette/mood tags.
+8. Do NOT describe the characters' appearance (hair, eyes, clothes, horns, tail, etc. for preset characters): that is injected automatically from presets. Do NOT put speech bubbles, dialogue, captions, text, or sound-effect lettering in the prompt; the image must contain no text.
+9. "negative_extra": optional extra negative tags for that panel only. Usually "".
+10. "shot" is a short cinematography label such as "ELS·부감", "FS·아이레벨", "CU·POV", "ECU·인서트", "BS", "MS·OTS". "note" is Korean.
+11. Write roughly the requested number of panels. Every dialogue line within the requested scene range must appear exactly once.
+
+Output the JSON object only.`;
+}
 function buildUserPrompt() {
+  if (project.format === 'webtoon') {
+    let s = `[목표 컷 수] ${project.panelCount || 12}\n[캔버스 너비] ${project.webtoonW || 800}px (세로 스크롤 웹툰)\n`;
+    if ((project.range || '').trim()) s += `[범위] ${project.range.trim()} (이 범위의 장면만 사용)\n`;
+    if ((project.extra || '').trim()) s += `[추가 지시]\n${project.extra.trim()}\n`;
+    return s + `\n[대본]\n${project.script}`;
+  }
   let s = `[목표 페이지 수] ${project.pageCount || 2}\n`;
   if ((project.range || '').trim()) s += `[범위] ${project.range.trim()} (이 범위의 장면만 사용)\n`;
   if ((project.extra || '').trim()) s += `[추가 지시]\n${project.extra.trim()}\n`;
@@ -732,16 +866,31 @@ function parseJsonLoose(text) {
     return JSON.parse(t.replace(/,\s*([}\]])/g, '$1'));
   }
 }
+function normPanel(p, wt) {
+  const o = {
+    id: uid(), shot: p.shot || '', note: p.note || '',
+    characters: (p.characters || []).filter(n => typeof n === 'string'),
+    prompt: p.prompt || '', negative_extra: p.negative_extra || '',
+    dialogue: (p.dialogue || []).map(d => ({ speaker: d.speaker || '', text: d.text || '' })),
+    sfx: (p.sfx || []).map(s => ({ text: typeof s === 'string' ? s : (s.text || '') })),
+    caption: p.caption || '', cropX: 0.5, cropY: 0.5, seed: null,
+  };
+  if (wt) {
+    o.height = WT.H[p.height] ? p.height : 'm';
+    o.gap_after = WT.GAP[p.gap_after] !== undefined ? p.gap_after : 'normal';
+    o.border = p.border !== false && p.border !== 'false';
+  }
+  return o;
+}
+function normalizeWebtoon(data) {
+  let src = Array.isArray(data.panels) ? data.panels : (data.pages || []).flatMap(pg => pg.panels || []);
+  if (!src.length) throw new Error('panels 배열이 비어 있습니다.');
+  return [{ layout: 'webtoon', width: wtWidth({ width: project.webtoonW }), panels: src.map(p => normPanel(p, true)), overlays: [] }];
+}
 function normalizePages(data) {
+  if (project.format === 'webtoon') return normalizeWebtoon(data);
   const pages = (data.pages || []).map(pg => {
-    const panels = (pg.panels || []).map(p => ({
-      id: uid(), shot: p.shot || '', note: p.note || '',
-      characters: (p.characters || []).filter(n => typeof n === 'string'),
-      prompt: p.prompt || '', negative_extra: p.negative_extra || '',
-      dialogue: (p.dialogue || []).map(d => ({ speaker: d.speaker || '', text: d.text || '' })),
-      sfx: (p.sfx || []).map(s => ({ text: typeof s === 'string' ? s : (s.text || '') })),
-      caption: p.caption || '', cropX: 0.5, cropY: 0.5, seed: null,
-    }));
+    const panels = (pg.panels || []).map(p => normPanel(p, false));
     let layout = pg.layout;
     const n = panels.length;
     if (!TEMPLATES[layout] || TEMPLATES[layout].boxes.length !== n) {
@@ -765,15 +914,15 @@ async function splitScript() {
   const btn = $('#btn-split'); btn.disabled = true;
   setStatus('#split-status', 'LLM에 요청 중... (최대 1~2분)');
   try {
-    const out = await callLLM(buildSystemPrompt(), buildUserPrompt());
+    const out = await callLLM(project.format === 'webtoon' ? buildWebtoonSystemPrompt() : buildSystemPrompt(), buildUserPrompt());
     const pages = normalizePages(parseJsonLoose(out));
     await clearProjectImages();
-    project.id = uid(); project.pages = pages;
+    project.id = uid(); project.pages = pages; applyFormatUI();
     const allText = pages.flatMap(pg => pg.panels.flatMap(p => [p.caption, ...p.dialogue.map(d => d.text), ...p.sfx.map(s => s.text)])).join('');
     await ensureFonts(allText);
     pages.forEach((_, i) => syncOverlays(i));
     saveProjectNow(); renderStory(); renderCompose();
-    setStatus('#split-status', `완료: ${pages.length}페이지, ${pages.reduce((a, p) => a + p.panels.length, 0)}컷`);
+    setStatus('#split-status', project.format === 'webtoon' ? `완료: 웹툰 ${pages[0].panels.length}컷` : `완료: ${pages.length}페이지, ${pages.reduce((a, p) => a + p.panels.length, 0)}컷`);
     $('#sec-story').scrollIntoView({ behavior: 'smooth' });
   } catch (e) { console.error(e); setStatus('#split-status', e.message, true); }
   btn.disabled = false;
@@ -783,7 +932,12 @@ async function splitScript() {
 function renderStory() {
   const box = $('#story');
   if (!project.pages.length) { box.innerHTML = '<p class="note">아직 콘티가 없습니다. 대본을 입력하고 "컷 나누기"를 누르세요.</p>'; return; }
-  box.innerHTML = project.pages.map((pg, pi) => `
+  box.innerHTML = project.pages.map((pg, pi) => isWT(pg) ? `
+    <div class="page-card" data-pi="${pi}">
+      <div class="ph"><h3>웹툰 스트립 · ${pg.panels.length}컷 · ${pageGeom(pg).W}x${pageGeom(pg).H}px</h3></div>
+      ${pg.panels.map((p, qi) => panelCardHtml(pg, pi, p, qi)).join('')}
+      <button type="button" class="small" data-act="add-panel">맨 아래에 컷 추가</button>
+    </div>` : `
     <div class="page-card" data-pi="${pi}">
       <div class="ph"><h3>${pi + 1}페이지</h3>
         <label style="margin:0">레이아웃
@@ -796,7 +950,7 @@ function renderStory() {
   project.pages.forEach(pg => pg.panels.forEach(p => updateThumb(p.id)));
 }
 function panelCardHtml(pg, pi, p, qi) {
-  const sz = panelSize(pg.layout, qi);
+  const sz = panelSize(pg, qi), wt = isWT(pg);
   const charChips = settings.chars.map(c => `<label class="chip"><input type="checkbox" data-f="char" value="${esc(c.name)}" ${p.characters.includes(c.name) ? 'checked' : ''}>${esc(c.name)}</label>`).join('')
     || '<span class="note">설정에서 캐릭터 프리셋을 추가하세요.</span>';
   const unknown = p.characters.filter(n => !settings.chars.some(c => c.name === n));
@@ -807,8 +961,10 @@ function panelCardHtml(pg, pi, p, qi) {
       <div class="meta">${qi + 1}컷 · ${sz.w}x${sz.h}<span id="seed-${p.id}"></span></div>
       <button type="button" class="small" data-act="regen">이 컷 다시 뽑기</button>
       <button type="button" class="small danger" data-act="del-panel">컷 삭제</button>
+      ${wt ? '<button type="button" class="small" data-act="add-below">아래에 컷 추가</button>' : ''}
     </div>
     <div>
+      ${wt ? wtControlsHtml(pg, p, qi) : ''}
       <div class="grid2">
         <label>샷<input type="text" data-f="shot" value="${esc(p.shot)}"></label>
         <label>연출 메모<input type="text" data-f="note" value="${esc(p.note)}"></label>
@@ -826,6 +982,35 @@ function panelCardHtml(pg, pi, p, qi) {
       <label>캡션<input type="text" data-f="caption" value="${esc(p.caption)}"></label>
     </div>
   </div>`;
+}
+function wtControlsHtml(pg, p, qi) {
+  const opt = (map, cur) => Object.keys(map).map(k => `<option value="${k}" ${k === cur ? 'selected' : ''}>${map[k]}</option>`).join('');
+  return `<div class="wt-ctl">
+    <label>높이<select data-f="wt-height">${opt({ s: 's · 낮게 (0.55W)', m: 'm · 보통 (0.8W)', l: 'l · 크게 (1.1W)', xl: 'xl · 아주 크게 (1.5W)' }, p.height || 'm')}</select></label>
+    <label>아래 간격<select data-f="wt-gap">${opt({ tight: '좁게 (40px)', normal: '보통 (120px)', long: '길게 (400px)' }, p.gap_after || 'normal')}</select></label>
+    <label class="chip"><input type="checkbox" data-f="wt-border" ${p.border !== false ? 'checked' : ''}>테두리</label>
+    <button type="button" class="small" data-act="up" aria-label="위로" ${qi === 0 ? 'disabled' : ''}>▲ 위로</button>
+    <button type="button" class="small" data-act="down" aria-label="아래로" ${qi === pg.panels.length - 1 ? 'disabled' : ''}>▼ 아래로</button>
+  </div>`;
+}
+function newPanel(pg) {
+  const p = { id: uid(), shot: '', note: '', characters: [], prompt: '', negative_extra: '', dialogue: [], sfx: [], caption: '', cropX: .5, cropY: .5, seed: null };
+  if (pg && isWT(pg)) { p.height = 'm'; p.gap_after = 'normal'; p.border = true; }
+  return p;
+}
+/* 웹툰 스트립 변경: 컷에 붙은 오버레이는 컷과 함께 세로로 이동 */
+function relayoutWT(pi, mutate) {
+  const pg = project.pages[pi];
+  const old = new Map(); pageGeom(pg).boxes.forEach((b, i) => old.set(pg.panels[i].id, b));
+  mutate();
+  const nb = new Map(); pageGeom(pg).boxes.forEach((b, i) => nb.set(pg.panels[i].id, b));
+  (pg.overlays || []).forEach(o => {
+    if (!o.key) return;
+    const a = old.get(o.key.split('|')[0]), b = nb.get(o.key.split('|')[0]); if (!a || !b) return;
+    const dy = b[1] - a[1]; if (!dy) return;
+    o.y += dy; if (o.type === 'bubble') o.ty += dy;
+  });
+  syncOverlays(pi); saveProjectNow(); renderStory(); renderCompose();
 }
 function dlgRow(d, i) {
   return `<div class="rowline" data-i="${i}"><input class="sp" type="text" list="dl-speakers" data-f="dlg-speaker" value="${esc(d.speaker)}" placeholder="화자"><input class="tx" type="text" data-f="dlg-text" value="${esc(d.text)}" placeholder="대사"><button type="button" class="small danger" data-act="del-dlg">삭제</button></div>`;
@@ -863,6 +1048,13 @@ function bindStory() {
     const c = ctxOf(e); if (!c) return;
     if (e.target.dataset.act === 'layout') {
       c.pg.layout = e.target.value; resetOverlays(c.pi); saveProject(); renderStory(); renderCompose();
+    } else if (c.p && ['wt-height', 'wt-gap', 'wt-border'].includes(e.target.dataset.f)) {
+      const f = e.target.dataset.f;
+      relayoutWT(c.pi, () => {
+        if (f === 'wt-height') c.p.height = e.target.value;
+        else if (f === 'wt-gap') c.p.gap_after = e.target.value;
+        else c.p.border = e.target.checked;
+      });
     } else if (e.target.dataset.f === 'char' && c.p) {
       const n = e.target.value;
       c.p.characters = e.target.checked ? [...new Set([...c.p.characters, n])] : c.p.characters.filter(x => x !== n);
@@ -878,15 +1070,22 @@ function bindStory() {
     else if (act === 'del-dlg') { c.p.dialogue.splice(Number(c.row.dataset.i), 1); redo(); }
     else if (act === 'add-sfx') { c.p.sfx.push({ text: '' }); renderStory(); }
     else if (act === 'del-sfx') { c.p.sfx.splice(Number(c.row.dataset.i), 1); redo(); }
+    else if (act === 'up' || act === 'down') {
+      const j = c.qi + (act === 'up' ? -1 : 1); if (j < 0 || j >= c.pg.panels.length) return;
+      relayoutWT(c.pi, () => { const a = c.pg.panels; [a[c.qi], a[j]] = [a[j], a[c.qi]]; });
+    }
+    else if (act === 'add-below') { relayoutWT(c.pi, () => c.pg.panels.splice(c.qi + 1, 0, newPanel(c.pg))); }
+    else if (act === 'add-panel' && isWT(c.pg)) { relayoutWT(c.pi, () => c.pg.panels.push(newPanel(c.pg))); }
     else if (act === 'add-panel') {
       const cap = TEMPLATES[c.pg.layout].boxes.length;
       if (c.pg.panels.length >= cap) { alert(`이 레이아웃은 최대 ${cap}컷입니다. 다른 레이아웃을 고르세요.`); return; }
-      c.pg.panels.push({ id: uid(), shot: '', note: '', characters: [], prompt: '', negative_extra: '', dialogue: [], sfx: [], caption: '', cropX: .5, cropY: .5, seed: null });
+      c.pg.panels.push(newPanel(c.pg));
       redo();
     } else if (act === 'del-panel') {
       if (!confirm('이 컷을 삭제할까요?')) return;
       idbDel(imgKey(c.p.id)).catch(() => {});
       const im = imgCache.get(c.p.id); if (im) URL.revokeObjectURL(im.url); imgCache.delete(c.p.id);
+      if (isWT(c.pg)) { relayoutWT(c.pi, () => c.pg.panels.splice(c.qi, 1)); return; }
       c.pg.panels.splice(c.qi, 1); resetOverlays(c.pi); saveProjectNow(); renderStory(); renderCompose();
     }
   });
@@ -896,7 +1095,7 @@ function refreshSpeakers() { const dl = $('#dl-speakers'); if (dl) dl.innerHTML 
 
 /* ===== NovelAI 생성 ===== */
 function buildNaiBody(pg, qi, panel, seed) {
-  const { w, h } = panelSize(pg.layout, qi);
+  const { w, h } = panelSize(pg, qi);
   const base = settings.style + ',\n\n' + panel.prompt;
   const negx = settings.neg + (panel.negative_extra ? ', ' + panel.negative_extra : '');
   const chars = panel.characters.map(n => settings.chars.find(c => c.name === n)).filter(Boolean);
@@ -962,7 +1161,7 @@ async function generatePanel(pi, qi) {
   const seed = Math.floor(Math.random() * 4294967295);
   let blob;
   if (settings.demo) {
-    const { w, h } = panelSize(pg.layout, qi);
+    const { w, h } = panelSize(pg, qi);
     await sleep(150);
     blob = await makePlaceholder(w, h, `DEMO ${pi + 1}-${qi + 1}`, 150 + ((pi * 7 + qi * 23) % 80));
   } else {
@@ -1005,7 +1204,7 @@ async function runQueue(all) {
   for (let k = 0; k < list.length; k++) {
     if (abortFlag) break;
     const [pi, qi] = list[k];
-    setGenStatus(`생성 중 ${k + 1}/${list.length} (${pi + 1}페이지 ${qi + 1}컷)...`);
+    setGenStatus(`생성 중 ${k + 1}/${list.length} (${isWT(project.pages[pi]) ? '' : (pi + 1) + '페이지 '}${qi + 1}컷)...`);
     try { await generatePanel(pi, qi); done++; }
     catch (e) {
       errs++; console.error(e);
@@ -1014,7 +1213,11 @@ async function runQueue(all) {
       await sleep(1500);
     }
     bar.style.width = ((k + 1) / list.length * 100) + '%';
-    if (k < list.length - 1 && !abortFlag) await countdown(settings.demo ? 0.3 : 2 + Math.random() * 8, '다음 요청까지');
+    if (k < list.length - 1 && !abortFlag) {
+      const lo = Number(settings.delayMin), hi = Number(settings.delayMax);
+      const sec = settings.demo ? 0.3 : (validDelay(lo, hi) ? lo + Math.random() * (hi - lo) : 2 + Math.random() * 8);
+      await countdown(sec, settings.demo ? '다음 요청까지' : `다음 요청까지 (랜덤 ${sec.toFixed(1)}초)`);
+    }
   }
   setRunning(false);
   setGenStatus(abortFlag ? `중지됨 (성공 ${done}, 실패 ${errs})` : `완료: 성공 ${done}, 실패 ${errs}`, errs > 0);
@@ -1033,12 +1236,14 @@ async function regenOne(pi, qi) {
 const canvases = [];
 function renderCompose() {
   const box = $('#compose'); canvases.length = 0;
+  const prevScroll = $$('.cv-wrap', box).map(w => w.scrollTop);
+  updateExportUI();
   if (!project.pages.length) { box.innerHTML = '<p class="note">콘티가 만들어지면 여기에 페이지가 표시됩니다.</p>'; return; }
-  box.innerHTML = project.pages.map((pg, pi) => `
-    <div class="compose-card" data-pi="${pi}">
-      <div><canvas width="${PAGE_W}" height="${PAGE_H}" id="cv-${pi}"></canvas></div>
+  box.innerHTML = project.pages.map((pg, pi) => { const geo = pageGeom(pg), wt = isWT(pg); return `
+    <div class="compose-card ${wt ? 'wt' : ''}" data-pi="${pi}">
+      <div class="${wt ? 'cv-wrap' : ''}"><canvas width="${geo.W}" height="${geo.H}" id="cv-${pi}"></canvas></div>
       <div class="compose-side">
-        <h3>${pi + 1}페이지</h3>
+        <h3>${wt ? '웹툰 스트립' : (pi + 1) + '페이지'}</h3>
         <div class="row-btns">
           <button type="button" class="small" data-pact="add-bubble">말풍선 추가</button>
           <button type="button" class="small" data-pact="add-sfx">효과음 추가</button>
@@ -1055,11 +1260,12 @@ function renderCompose() {
         </details>
         <div class="row-btns">
           <button type="button" class="small" data-pact="reset">말풍선 위치 초기화</button>
-          <button type="button" class="primary" data-pact="jpg">페이지 JPG 저장</button>
+          <button type="button" class="primary" data-pact="jpg">${wt ? '한 장으로 저장 (긴 JPG)' : '페이지 JPG 저장'}</button>
         </div>
       </div>
-    </div>`).join('');
+    </div>`; }).join('');
   project.pages.forEach((_, pi) => { attachCanvas(pi); refreshSelBox(pi); drawCanvas(pi); });
+  $$('.cv-wrap', box).forEach((w, i) => { w.scrollTop = prevScroll[i] || 0; });
 }
 const drawQueued = {};
 function drawCanvas(pi) {
@@ -1079,7 +1285,7 @@ function selOv() { if (!sel) return null; return (project.pages[sel.pi].overlays
 function attachCanvas(pi) {
   const cv = document.getElementById('cv-' + pi);
   let drag = null, press = null;
-  const toPage = e => { const r = cv.getBoundingClientRect(); const s = PAGE_W / r.width; return { x: (e.clientX - r.left) * s, y: (e.clientY - r.top) * s, s }; };
+  const toPage = e => { const r = cv.getBoundingClientRect(); const s = cv.width / r.width; return { x: (e.clientX - r.left) * s, y: (e.clientY - r.top) * s, s }; };
   const clearPress = () => { if (press) { clearTimeout(press.t); press = null; } };
   const focusText = () => { const ta = document.getElementById('selta-' + pi); if (ta) { ta.focus(); ta.select(); } };
   cv.addEventListener('touchstart', e => {
@@ -1158,28 +1364,68 @@ function bindCompose() {
     }
     if (!pact) return;
     if (pact === 'reset') { resetOverlays(pi); sel = null; saveProject(); refreshSelBox(pi); drawCanvas(pi); }
-    else if (pact === 'jpg') { await exportPageJpg(pi); }
+    else if (pact === 'jpg') { if (isWT(pg)) await exportSingleLong(); else await exportPageJpg(pi); }
     else if (pact.startsWith('add-')) {
       const b = pg.panels.length ? panelBox(pg, 0) : [100, 100, 700, 700];
-      const cx = Math.round(PAGE_W / 2), cy = Math.round(PAGE_H / 2);
+      const cv = document.getElementById('cv-' + pi), wrap = cv.parentElement;
+      const cx = Math.round(cv.width / 2);
+      let cy = Math.round(cv.height / 2);
+      if (isWT(pg)) cy = Math.round((wrap.scrollTop + wrap.clientHeight / 2) * (cv.height / cv.clientHeight));
       let ov;
       if (pact === 'add-bubble') ov = { id: uid(), type: 'bubble', text: '대사', speaker: '', size: 32, x: cx, y: cy, tx: cx, ty: cy + 140 };
       else if (pact === 'add-sfx') ov = { id: uid(), type: 'sfx', text: '쾅', size: 90, x: cx, y: cy, rot: -6 };
-      else ov = { id: uid(), type: 'caption', text: '캡션', size: 26, x: b[0] + 3, y: b[1] + 3 };
+      else ov = { id: uid(), type: 'caption', text: '캡션', size: 26, x: isWT(pg) ? 40 : b[0] + 3, y: isWT(pg) ? cy : b[1] + 3 };
       pg.overlays.push(ov); sel = { pi, id: ov.id }; saveProject(); refreshSelBox(pi); drawCanvas(pi);
     }
   });
 }
 
 /* ===== 내보내기 ===== */
-async function renderPageBlob(pi) {
+async function renderPageCanvas(pi) {
   const pg = project.pages[pi];
   const txt = pg.panels.flatMap(p => [p.caption, ...p.dialogue.map(d => d.text), ...p.sfx.map(s => s.text)]).join('') + (pg.overlays || []).map(o => o.text).join('');
   await ensureFonts(txt);
   try { await document.fonts.ready; } catch (e) { /* ignore */ }
-  const c = document.createElement('canvas'); c.width = PAGE_W; c.height = PAGE_H;
+  const geo = pageGeom(pg);
+  const c = document.createElement('canvas'); c.width = geo.W; c.height = geo.H;
   drawPage(c.getContext('2d'), pi, false);
+  return c;
+}
+async function renderPageBlob(pi) {
+  const c = await renderPageCanvas(pi);
   return new Promise(r => c.toBlob(r, 'image/jpeg', 0.92));
+}
+/* 웹툰 조각 컷 선 계산: 말풍선/캡션/효과음을 가로지르면 최대 400px 위로 올린다 */
+function planSlices(pg, maxH) {
+  const H = pageGeom(pg).H, boxes = (pg.overlays || []).map(overlayBBox).map(b => [b[0], b[1] - 6, b[2], b[3] + 6]);
+  const cuts = [0]; let start = 0;
+  while (H - start > maxH) {
+    const target = start + maxH; let cut = target;
+    for (let it = 0; it < 20; it++) {
+      const hit = boxes.filter(b => b[1] < cut && b[3] > cut);
+      if (!hit.length) break;
+      cut = Math.floor(Math.min(...hit.map(b => b[1])));
+    }
+    if (boxes.some(b => b[1] < cut && b[3] > cut) || target - cut > 400 || cut <= start) cut = target;
+    cuts.push(cut); start = cut;
+  }
+  cuts.push(H);
+  return cuts;
+}
+async function sliceBlobs(pi, maxH) {
+  const full = await renderPageCanvas(pi), cuts = planSlices(project.pages[pi], maxH), out = [];
+  for (let i = 0; i < cuts.length - 1; i++) {
+    const h = cuts[i + 1] - cuts[i], c = document.createElement('canvas'); c.width = full.width; c.height = h;
+    c.getContext('2d').drawImage(full, 0, cuts[i], full.width, h, 0, 0, full.width, h);
+    out.push(await new Promise(r => c.toBlob(r, 'image/jpeg', 0.92)));
+  }
+  return out;
+}
+async function exportSingleLong() {
+  const btn = $('#btn-single'); btn.disabled = true;
+  try { setStatus('#export-status', '긴 JPG 렌더링 중...'); download(await renderPageBlob(0), 'webtoon.jpg'); setStatus('#export-status', '완료: webtoon.jpg'); }
+  catch (e) { console.error(e); setStatus('#export-status', e.message, true); }
+  btn.disabled = false;
 }
 function download(blob, name) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
@@ -1194,6 +1440,15 @@ async function exportZip() {
   try {
     const folder = safeName($('#ex-folder').value) || '2026012345 홍길동 B 기말과제';
     const zip = new JSZip(), dir = zip.folder(folder);
+    if (isWT(project.pages[0])) {
+      setStatus('#export-status', '웹툰을 조각내는 중...');
+      const blobs = await sliceBlobs(0, Number($('#ex-slice').value) || 1280);
+      blobs.forEach((b, i) => dir.file(`${String(i + 1).padStart(3, '0')}.jpg`, b));
+      const blob = await zip.generateAsync({ type: 'blob' });
+      download(blob, folder + '.zip');
+      setStatus('#export-status', `완료: ${folder}.zip (${blobs.length}장, ${(blob.size / 1024 / 1024).toFixed(1)}MB)`);
+      btn.disabled = false; return;
+    }
     for (let i = 0; i < project.pages.length; i++) {
       setStatus('#export-status', `${i + 1}/${project.pages.length} 페이지 렌더링 중...`);
       dir.file(`p${pad2(i + 1)}.jpg`, await renderPageBlob(i));
@@ -1206,11 +1461,13 @@ async function exportZip() {
 }
 
 /* ===== 데모 ===== */
-async function loadDemo() {
+async function loadDemo(kind) {
   if (project.pages.length && !confirm('현재 콘티를 데모 데이터로 바꿉니다. 계속할까요?')) return;
   await clearProjectImages();
   const mk = (shot, note, characters, prompt, dialogue, sfx, caption, neg) => ({ id: uid(), shot, note, characters, prompt, negative_extra: neg || '', dialogue: dialogue.map(([speaker, text]) => ({ speaker, text })), sfx: sfx.map(text => ({ text })), caption: caption || '', cropX: .5, cropY: .5, seed: null });
-  const pages = [
+  const wtDemo = kind === 'webtoon';
+  const wt = (p, height, gap, border) => Object.assign(p, { height, gap_after: gap, border });
+  const pages = wtDemo ? [] : [
     { layout: 'p6a', overlays: [], panels: [
       mk('ELS·약한 부감', '비 내리는 관도 옆 주막 전경. 처마 끝 빗줄기를 전경에 걸고 모래주머니는 왼쪽 아래에.', [], 'no humans, scenery, extreme long shot, slight high angle, old korean roadside tavern (jumak) beside a dirt road, thatched roof, 1.4::heavy rain pouring off the eaves in the foreground::, stacked wet sandbags in the lower left of the yard, muddy courtyard, misty mountains, muted teal-ochre palette, calm before the storm', [], ['쏴아아'], '관도 옆 마을 주막. 신시.'),
       mk('FS·아이레벨', '평상에 걸터앉아 짚신을 벗는 진. 꼬리 위에서 졸고 있는 유.', ['진', '유'], 'duo, full body, eye level, 1.4::sitting on the edge of a raised wooden maru floor::, bending forward to untie a straw sandal, a small child asleep on the traveler\'s tail, rainy window, muted teal-ochre palette', [], [], ''),
@@ -1227,8 +1484,25 @@ async function loadDemo() {
       mk('MS·부감', '엎드린 채 붓통을 집는 사내.', ['하운', '진'], 'duo, medium shot, 1.4::high angle::, a young scholar lying face down reaching for a brush case, sheepish smile', [['하운', '붓이오.\n먹으면 배탈 나겠소.']], [], ''),
     ] },
   ];
+  if (wtDemo) {
+    const src = [
+      wt(mk('ELS·약한 부감', '비 내리는 관도 옆 주막 전경. 처마 끝 빗줄기를 전경에 걸고 모래주머니는 왼쪽 아래에.', [], 'no humans, scenery, extreme long shot, slight high angle, old korean roadside tavern (jumak) beside a dirt road, thatched roof, 1.4::heavy rain pouring off the eaves in the foreground::, stacked wet sandbags in the lower left of the yard, muddy courtyard, misty mountains, muted teal-ochre palette, calm before the storm', [], ['쏴아아'], '관도 옆 마을 주막. 신시.'), 'xl', 'normal', false),
+      wt(mk('FS·아이레벨', '평상에 걸터앉아 짚신을 벗는 진. 꼬리 위에서 졸고 있는 유.', ['진', '유'], 'duo, full body, eye level, 1.4::sitting on the edge of a raised wooden maru floor::, bending forward to untie a straw sandal, a small child asleep on the traveler\'s tail, rainy window, muted teal-ochre palette', [], [], ''), 'm', 'long', true),
+      wt(mk('CU·POV', '창호지에 비친 그림자가 딱 멈춤.', [], 'no humans, close-up, pov, 1.4::traditional korean hanok wooden door with hanji paper::, 1.5::shadow of a man wearing a gat hat cast on the paper::, suspense', [], [], ''), 'l', 'tight', true),
+      wt(mk('ECU·인서트', '짚신 끈을 풀던 손이 멈춤. 꼬리가 유를 안쪽으로 당김.', ['진', '유'], 'close-up, hands focus, a hand frozen on a half-untied straw sandal, 1.4::a tail wrapping protectively around a sleeping child::', [], [], ''), 's', 'normal', true),
+      wt(mk('BS·정면', '눈만 가늘게. 칸 오른쪽 여백을 크게.', ['진'], 'solo, upper body, front view, face partly in shadow, 1.4::narrowed eyes glancing sideways toward the door::', [['진', '……누구지.']], [], ''), 'm', 'long', false),
+      wt(mk('MS·OTS', '유가 눈을 비비며 고개를 듦. 진은 문만 봄.', ['진', '유'], 'duo, medium shot, indoors, over-the-shoulder view, 1.4::rubbing one eye with a fist, sleepy pouting face::', [['유', '진. 밥 머거.'], ['진', '눈부터 떠.']], [], ''), 'm', 'normal', true),
+      wt(mk('FS·로우앵글', '판자문이 벌컥 열리고 사내가 문턱에 걸려 고꾸라짐.', ['하운'], 'solo, full body, 1.4::low angle, dynamic::, wooden door flung open, a young scholar tripping over the threshold, 1.5::wet papers and raindrops frozen mid-air::, comedic chaos', [], ['우당탕!!'], ''), 'xl', 'tight', false),
+      wt(mk('CU·바닥 높이', '또르르 굴러온 붓통이 진의 맨발에 닿음.', [], 'no humans, close-up, ground level, 1.5::a cylindrical bamboo brush case rolling across wooden floorboards::', [], ['또르르'], ''), 's', 'normal', true),
+      wt(mk('BS·유 정면', '금색 눈을 동그랗게.', ['유'], 'solo, child, upper body, front view, 1.4::wide round sparkling eyes::', [['유', '밥\n떨어져써?']], [], ''), 'm', 'normal', true),
+      wt(mk('MS·부감', '엎드린 채 붓통을 집는 사내.', ['하운', '진'], 'duo, medium shot, 1.4::high angle::, a young scholar lying face down reaching for a brush case, sheepish smile', [['하운', '붓이오.\n먹으면 배탈 나겠소.']], [], ''), 'l', 'normal', true),
+    ];
+    pages.push({ layout: 'webtoon', width: 800, panels: src, overlays: [] });
+  }
   project = newProject(); project.pages = pages; project.pageCount = 2;
-  project.script = '(데모) #1 관도 옆 마을 주막 / 신시';
+  project.format = wtDemo ? 'webtoon' : 'page'; project.panelCount = 10;
+  $('#in-format').value = project.format; $('#in-wwidth').value = project.webtoonW; $('#in-panels').value = project.panelCount; $('#in-pages').value = project.pageCount; $('#ex-slice').value = String(project.sliceH); applyFormatUI();
+  project.script = wtDemo ? '(웹툰 데모) #1 관도 옆 마을 주막 / 신시' : '(데모) #1 관도 옆 마을 주막 / 신시';
   settings.demo = true; saveSettings();
   await ensureFonts(pages.flatMap(pg => pg.panels.flatMap(p => [p.caption, ...p.dialogue.map(d => d.text), ...p.sfx.map(s => s.text)])).join(''));
   pages.forEach((_, i) => syncOverlays(i));
@@ -1257,12 +1531,13 @@ async function init() {
   $('#btn-gen-all').addEventListener('click', () => { if (confirm('이미 생성된 컷도 모두 다시 생성합니다 (Anlas 소모). 계속할까요?')) runQueue(true); });
   $('#btn-stop').addEventListener('click', () => { abortFlag = true; setGenStatus('중지하는 중...'); });
   $('#btn-zip').addEventListener('click', exportZip);
+  $('#btn-single').addEventListener('click', exportSingleLong);
   // 캐릭터 이름 변경 후 화자 목록 갱신
   $('#char-list').addEventListener('input', refreshSpeakers);
   renderStory(); renderCompose();
   await loadStoredImages();
   renderStory(); drawAll();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawAll);
-  window.__app = { get project() { return project; }, get settings() { return settings; }, exportZip, renderPageBlob, loadDemo, runQueue };
+  window.__app = { sliceBlobs, planSlices, get project() { return project; }, get settings() { return settings; }, exportZip, renderPageBlob, loadDemo, runQueue };
 }
 init();
