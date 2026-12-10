@@ -381,14 +381,61 @@ function wrapText(text, font, maxW) {
 /* 말풍선: 줄 길이를 고르게 나눠 너무 납작하거나 길쭉하지 않게 한다 */
 const BUBBLE_STYLES = { normal: '보통', shout: '외침', thought: '생각', whisper: '속삭임', box: '사각(독백)', radio: '전화·무전', wobbly: '떨림', dark: '속마음(검정)', none: '글자만' };
 const CAPTION_STYLES = { box: '기본 상자', dark: '검은 띠', soft: '반투명', paper: '메모지', label: '둥근 라벨', place: '장소 자막', plain: '글자만(검정)', white: '글자만(흰색)' };
+/* 띄어쓰기 단위로 줄을 나눈다. 한 단어가 너무 길 때만 글자 단위로 자른다 */
+function wordWrap(words, maxW) {
+  const out = []; let cur = '';
+  for (const w of words) {
+    const t = cur ? cur + ' ' + w : w;
+    if (!cur || meas.measureText(t).width <= maxW) { cur = t; continue; }
+    out.push(cur); cur = w;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+/* 단어들을 k줄 이하로, 줄 길이가 가장 고르게 나눈다 */
+function balanceWords(words, k) {
+  const full = meas.measureText(words.join(' ')).width;
+  if (k <= 1 || words.length <= 1) return [words.join(' ')];
+  const widest = Math.max(...words.map(w => meas.measureText(w).width));
+  let lo = Math.max(widest, full / k), hi = full;
+  for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; wordWrap(words, mid).length <= k ? hi = mid : lo = mid; }
+  return wordWrap(words, hi + 0.5);
+}
 function balancedLines(text, font, fs) {
-  const raw = String(text || '');
-  if (raw.includes('\n')) return wrapText(raw, font, 2000);
+  const raw = String(text || '').trim();
   meas.font = font;
+  if (raw.includes('\n')) return raw.split('\n').flatMap(p => balancedLines(p, font, fs));
+  const words = raw.split(/\s+/).filter(Boolean);
   const full = meas.measureText(raw).width;
-  const n = Math.max(1, Math.round(Math.sqrt(full / (fs * 2.6))));
+  // 문장이 둘 이상이면 문장 끝에서 먼저 끊는다 (한 문장이 두 줄에 걸치지 않게)
+  const sents = raw.split(/(?<=[.!?…~])\s+/).filter(Boolean);
+  // 목표 줄 수: 글자 덩어리가 대략 가로:세로 2.4:1 정도의 타원에 들어가게
+  let n = Math.max(1, Math.round(Math.sqrt(full / (fs * 2.4))));
+  if (words.length <= 1) return n <= 1 ? [raw] : wrapText(raw, font, Math.max(fs * 3, full / n * 1.05));
+  n = Math.min(n, words.length);
   if (n <= 1) return [raw];
-  return wrapText(raw, font, Math.max(fs * 3, full / n * 1.12));
+  // n줄 이하로 들어가는 가장 좁은 폭을 찾는다 (줄 길이를 고르게)
+  const widest = Math.max(...words.map(w => meas.measureText(w).width));
+  let lo = Math.max(widest, full / n), hi = full;
+  for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; wordWrap(words, mid).length <= n ? hi = mid : lo = mid; }
+  let lines = wordWrap(words, hi + 0.5);
+  if (sents.length > 1 && n > 1) {
+    // 문장 끝에서 줄을 바꾸고, 같은 폭(조금 넉넉히) 안에서 다시 나눈다
+    const W = Math.max(hi, ...sents.map(t => Math.min(meas.measureText(t).width, hi * 1.25)));
+    lines = sents.flatMap(t => { const ws = t.split(/\s+/); return balanceWords(ws, Math.ceil(meas.measureText(t).width / (W * 1.08))); });
+    return lines;
+  }
+  // 마지막 줄에 짧은 단어 하나만 남으면 앞줄과 다시 나눈다
+  if (lines.length >= 2) {
+    const last = lines[lines.length - 1];
+    if (!last.includes(' ') && meas.measureText(last).width < hi * 0.3) {
+      const merged = lines.slice(-2).join(' ').split(' ');
+      if (merged.length >= 3) { const k = Math.ceil(merged.length / 2); lines.splice(-2, 2, merged.slice(0, k).join(' '), merged.slice(k).join(' ')); }
+    }
+  }
+  // 문장부호로 시작하는 줄은 앞줄에 붙인다
+  for (let i = lines.length - 1; i > 0; i--) if (/^[.,!?…~)」』\]]/.test(lines[i])) { lines[i - 1] += lines[i]; lines.splice(i, 1); }
+  return lines;
 }
 function bubbleLayout(ov) {
   const fs = ov.size || 32, lh = fs * 1.32, st = ov.style || 'normal';
@@ -705,13 +752,15 @@ function bubbleTailPath(ctx, ov, L) {
   const t0 = Math.atan2(dy / b, dx / a);
   const ex = cx + Math.cos(t0) * a, ey = cy + Math.sin(t0) * b;
   if (Math.hypot(ov.tx - cx, ov.ty - cy) <= Math.hypot(ex - cx, ey - cy) + 6) return false;
-  const half = clamp(Math.min(a, b) * 0.3, 10, 34);
+  const half = clamp(Math.min(a, b) * 0.34, 12, 38);
   const dt = half / ((a + b) / 2);
   const inset = 0.82;                                  // 몸통 안쪽에서 시작해야 이음새가 안 보인다
   const p1 = [cx + Math.cos(t0 - dt) * a * inset, cy + Math.sin(t0 - dt) * b * inset];
   const p2 = [cx + Math.cos(t0 + dt) * a * inset, cy + Math.sin(t0 + dt) * b * inset];
-  const ux = dx / D, uy = dy / D, nx = -uy, ny = ux;
-  const bend = (ov.bend ?? 0.16) * (D - Math.hypot(ex - cx, ey - cy));
+  const ux = dx / D, uy = dy / D;
+  // 꼬리는 항상 몸통 바깥쪽(좌우 대칭)으로 살짝 휘게: 왼쪽 꼬리는 거울상
+  const side = ux < 0 ? -1 : 1, nx = -uy * side, ny = ux * side;
+  const bend = (ov.bend ?? 0.07) * (D - Math.hypot(ex - cx, ey - cy)) * -1;
   ctx.beginPath();
   if (st === 'radio') {
     // 번개 모양 꼬리
@@ -720,8 +769,9 @@ function bubbleTailPath(ctx, ov, L) {
     ctx.lineTo(mx - nx * z * 0.9, my - ny * z * 0.9); ctx.lineTo(mx + nx * z * 0.15, my + ny * z * 0.15); ctx.lineTo(p2[0], p2[1]); ctx.closePath();
     return true;
   }
+  // 두 변이 같은 방향으로 휘어 끝이 가늘어지는 쐐기 (좌우 꼬리가 서로 거울상)
   const m1x = (p1[0] + ov.tx) / 2 + nx * bend, m1y = (p1[1] + ov.ty) / 2 + ny * bend;
-  const m2x = (p2[0] + ov.tx) / 2 + nx * bend * 0.55, m2y = (p2[1] + ov.ty) / 2 + ny * bend * 0.55;
+  const m2x = (p2[0] + ov.tx) / 2 + nx * bend, m2y = (p2[1] + ov.ty) / 2 + ny * bend;
   ctx.moveTo(p1[0], p1[1]); ctx.quadraticCurveTo(m1x, m1y, ov.tx, ov.ty); ctx.quadraticCurveTo(m2x, m2y, p2[0], p2[1]); ctx.closePath();
   return true;
 }
