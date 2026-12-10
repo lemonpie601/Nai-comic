@@ -421,7 +421,7 @@ function balancedLines(text, font, fs) {
   let lines = wordWrap(words, hi + 0.5);
   if (sents.length > 1 && n > 1) {
     // 문장 끝에서 줄을 바꾸고, 같은 폭(조금 넉넉히) 안에서 다시 나눈다
-    const W = Math.max(hi, ...sents.map(t => Math.min(meas.measureText(t).width, hi * 1.25)));
+    const W = Math.max(hi, fs * 8.5, ...sents.map(t => Math.min(meas.measureText(t).width, hi * 1.25)));
     lines = sents.flatMap(t => { const ws = t.split(/\s+/); return balanceWords(ws, Math.ceil(meas.measureText(t).width / (W * 1.08))); });
     return lines;
   }
@@ -489,20 +489,66 @@ function overlayBBox(ov) {
 /* ===== 오버레이 생성 / 동기화 ===== */
 function panelBox(pg, i) { return pageGeom(pg).boxes[i]; }
 
+/* 한 컷의 말풍선을 한꺼번에 배치한다.
+   - 화자 위치(char_pos)나 등장 순서로 왼쪽/오른쪽을 정하고, 읽는 순서대로 위에서 아래로 계단식으로 놓는다
+   - 컷 안에 다 들어갈 때까지 글자 크기를 줄인다
+   - 꼬리는 화자 쪽 아래를 가리키되 컷 밖으로 나가지 않게 */
+function layoutPanelBubbles(pg, qi, panel, hasCap) {
+  const b = panelBox(pg, qi); if (!b) return {};
+  const items = panel.dialogue.map((d, di) => ({ d, di })).filter(o => o.d.text && o.d.text.trim());
+  if (!items.length) return {};
+  const m = Math.max(16, Math.min(boxW(b), boxH(b)) * 0.035);
+  const x0 = b[0] + m, x1 = b[2] - m, y0 = b[1] + m + (hasCap ? 56 : 0), y1 = b[3] - m;
+  const pw = x1 - x0, ph = y1 - y0;
+  // 화자 → 좌우
+  const sideOf = {}; let order = 0;
+  const posMap = panel.char_pos || {};
+  items.forEach(({ d }) => {
+    const sp = d.speaker || '';
+    if (sideOf[sp] !== undefined) return;
+    const cp = String(posMap[sp] || '').toLowerCase();
+    sideOf[sp] = cp.includes('left') ? 0 : cp.includes('right') ? 1 : cp.includes('center') ? 0.5 : (order % 2);
+    order++;
+  });
+  const speakers = Object.keys(sideOf);
+  if (speakers.length === 1 && !posMap[speakers[0]]) sideOf[speakers[0]] = 0.25;
+  let Ls, step, sz;
+  for (sz of [32, 30, 28, 26, 24, 22, 20]) {
+    Ls = items.map(({ d }) => {
+      const st = d.style || 'normal', L = bubbleLayout({ text: d.text, size: sz, style: st });
+      const k = st === 'shout' ? 1.28 : st === 'thought' ? 1.12 : st === 'wobbly' ? 1.05 : 1;   // 가시·구름이 나가는 만큼
+      return Object.assign({}, L, { bw: L.bw * k + 6, bh: L.bh * k + 6, ry: L.b * k });
+    });
+    if (Ls.some(L => L.bw > pw * 0.98)) continue;
+    const tail = Math.min(70, ph * 0.12);
+    const need = Ls.reduce((a, L) => a + L.bh, 0);
+    step = 0.9;                                     // 다음 풍선은 앞 풍선 높이의 90% 아래부터 (살짝 겹쳐 이어지게)
+    if (need * step - Ls[Ls.length - 1].bh * (step - 1) + tail <= ph) break;
+    // 좌우가 번갈아 놓이면 더 많이 겹쳐도 된다
+    const alt = items.every((o, i) => i === 0 || sideOf[o.d.speaker || ''] !== sideOf[items[i - 1].d.speaker || '']);
+    if (alt) { step = Math.max(0.55, (ph - tail - Ls[Ls.length - 1].bh) / Math.max(1, need - Ls[Ls.length - 1].bh)); if (step >= 0.55 && sz <= 28) break; }
+  }
+  const out = {};
+  let cur = y0, prevSide = null, sameRun = 0;
+  items.forEach(({ d, di }, i) => {
+    const L = Ls[i], side = sideOf[d.speaker || ''];
+    sameRun = side === prevSide ? sameRun + 1 : 0; prevSide = side;
+    const minX = x0 + L.bw / 2, maxX = Math.max(minX, x1 - L.bw / 2);
+    // 같은 화자가 이어 말하면 조금씩 안쪽으로 비껴 놓는다
+    const f = clamp(side + (side <= 0.5 ? 1 : -1) * sameRun * 0.12, 0, 1);
+    const x = minX + (maxX - minX) * f;
+    const y = Math.min(cur + L.bh / 2, y1 - L.bh / 2);
+    cur += L.bh * (step || 0.9);
+    // 꼬리: 화자 쪽 아래로, 컷 안쪽에서 끝나게
+    const spX = x0 + pw * (0.2 + 0.6 * side);
+    const tx = clamp(x + (spX - x) * 0.45, x0 + 10, x1 - 10);
+    const ty = clamp(y + L.ry + Math.min(80, Math.max(36, ph * 0.12)), y0, y1);
+    out[di] = { x: Math.round(x), y: Math.round(y), tx: Math.round(tx), ty: Math.round(ty), size: sz };
+  });
+  return out;
+}
 function placeBubble(pg, pi, panel, di, k, hasCap) {
-  const b = panelBox(pg, pi); if (!b) return { x: 300, y: 300, tx: 300, ty: 400 };
-  const d = panel.dialogue[di];
-  const L = bubbleLayout({ text: d.text, size: 32 });
-  const pw = boxW(b), ph = boxH(b);
-  const minX = b[0] + 24 + L.bw / 2, maxX = Math.max(minX, b[2] - 24 - L.bw / 2);
-  const t = k <= 1 ? 0.3 : di / (k - 1);
-  const x = minX + (maxX - minX) * (k <= 1 ? 0.3 : t * 0.85);
-  const top = b[1] + 24 + (hasCap ? 50 : 0) + L.bh / 2;
-  const y = clamp(top + di * L.bh * 0.72, top, Math.max(top, b[3] - 24 - L.bh / 2));
-  const pcx = (b[0] + b[2]) / 2;
-  const tx = clamp(x + (pcx - x) * 0.25, b[0] + 20, b[2] - 20);
-  const ty = clamp(y + L.bh / 2 + Math.min(110, ph * 0.18), b[1] + 20, b[3] - 20);
-  return { x: Math.round(x), y: Math.round(y), tx: Math.round(tx), ty: Math.round(ty) };
+  return layoutPanelBubbles(pg, pi, panel, hasCap)[di] || { x: 300, y: 300, tx: 300, ty: 400, size: 32 };
 }
 
 function syncOverlays(pi) {
@@ -520,7 +566,7 @@ function syncOverlays(pi) {
       if (ov) { ov.text = d.text; ov.speaker = d.speaker || ''; ov.style = d.style || 'normal'; }
       else {
         const pos = placeBubble(pg, qi, p, di, p.dialogue.length, hasCap);
-        pg.overlays.push({ id: uid(), key, type: 'bubble', text: d.text, speaker: d.speaker || '', size: 32, style: d.style || 'normal', ...pos });
+        pg.overlays.push({ id: uid(), key, type: 'bubble', text: d.text, speaker: d.speaker || '', style: d.style || 'normal', ...pos });
       }
     });
     (p.sfx || []).forEach((s, si) => {
@@ -671,7 +717,7 @@ function drawPage(ctx, pi, edit) {
     }
     drawPanelFx(ctx, p, b);
     ctx.restore();
-    const noBorder = p.shape === 'none' || !geo.borders[i] || (p.fx || []).some(f => f === 'fadeBottom' || f === 'fadeTop' || f === 'soft');
+    const noBorder = p.shape === 'none' || !geo.borders[i] || (pg.layout === 'webtoon' && (p.fx || []).some(f => f === 'fadeBottom' || f === 'fadeTop' || f === 'soft'));
     if (!noBorder) {
       const lw = wt ? WT.BORDER + 1 : 6;
       ctx.save(); panelPath(ctx, p, b, wt); ctx.clip();
@@ -809,7 +855,7 @@ function drawBubble(ctx, ov, L) {
     {
       const ux = dx / D0, uy = dy / D0, start = (L.a * L.b) / Math.sqrt((L.b * ux) ** 2 + (L.a * uy) ** 2) + L.fs * 0.25;
       [0.2, 0.55, 0.9].forEach((f, k) => {
-        const D = Math.max(D0, start + L.fs * 2.4), d = start + (D - start) * f, rr = L.fs * (0.42 - k * 0.11);
+        const D = Math.max(D0, start + L.fs * 1.6), d = start + (D - start) * f, rr = L.fs * (0.42 - k * 0.11);
         ctx.beginPath(); ctx.arc(ov.x + ux * d, ov.y + uy * d, rr, 0, Math.PI * 2);
         ctx.lineWidth = lw; ctx.strokeStyle = line; ctx.fillStyle = fill; ctx.fill(); ctx.stroke();
       });
