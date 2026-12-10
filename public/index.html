@@ -234,41 +234,12 @@
 <section id="sec-input" data-tab="input" role="tabpanel" aria-labelledby="tab-input" hidden>
   <div class="screen-head">
     <div><h2>콘티 입력</h2><p class="help">대본을 붙여넣거나 파일로 올리면 AI가 컷으로 나눠요.</p></div>
+    <div class="head-actions"><button type="button" class="btn sm" id="btn-guide">작성 가이드</button></div>
   </div>
-  <details class="card guide" id="guide">
-    <summary><span class="card-title">콘티 작성 가이드</span><span class="g-help">형식, 예시, AI에게 부탁하는 프롬프트</span></summary>
-    <div class="guide-body">
-      <div class="guide-tabs seg" role="tablist" aria-label="가이드">
-        <button type="button" role="tab" data-gtab="how" aria-selected="true">작성법</button>
-        <button type="button" role="tab" data-gtab="ex" aria-selected="false">예시</button>
-        <button type="button" role="tab" data-gtab="ai" aria-selected="false">AI 프롬프트</button>
-      </div>
-      <div class="gpanel" data-gp="how">
-        <ol class="how">
-          <li><b>장면 머리</b><span>장면마다 번호와 장소, 시간을 적어요. 장소나 시간이 바뀌면 새 장면이에요.</span><code>#1. 학교 옥상 / 방과 후</code></li>
-          <li><b>지문</b><span>보이는 것만 짧게 써요. 한 줄이 대략 한 컷이 돼요. 카메라 거리(전경, 클로즈업)를 적어도 좋아요.</span><code>바람에 교복 치마가 날린다. 하늘이 난간에 기대 있다.</code></li>
-          <li><b>효과음</b><span>대시 사이에 적어요.</span><code>— 쾅 —</code></li>
-          <li><b>대사</b><span>이름 (행동) : "대사" 형식이에요. 행동은 빼도 돼요. 말투와 사투리는 그대로 옮겨져요.</span><code>하늘 (뒤돌아보며) : "늦었잖아."</code></li>
-          <li><b>캡션</b><span>시간이나 장소를 알리는 글은 [캡션]으로 적어요.</span><code>[캡션] 3일 전.</code></li>
-        </ol>
-        <p class="note">한 장면은 5~8컷, 한 컷의 대사는 1~2개가 읽기 좋아요. 등장인물 이름은 설정의 캐릭터 이름과 똑같이 쓰면 외형이 자동으로 붙어요.</p>
-      </div>
-      <div class="gpanel" data-gp="ex" hidden>
-        <pre class="codebox" id="guide-example"></pre>
-        <div class="row-btns"><button type="button" class="btn sm" data-copy="guide-example">복사</button><button type="button" class="btn sm primary" id="btn-use-example">대본 칸에 넣기</button></div>
-      </div>
-      <div class="gpanel" data-gp="ai" hidden>
-        <p class="note">ChatGPT, Gemini, Claude 같은 AI에게 이 프롬프트를 보내면 이 앱 형식에 맞는 콘티를 받을 수 있어요. 대괄호 부분을 채워서 보내세요.</p>
-        <pre class="codebox" id="guide-prompt"></pre>
-        <div class="row-btns"><button type="button" class="btn primary" data-copy="guide-prompt">프롬프트 복사</button></div>
-      </div>
-    </div>
-  </details>
   <div class="input-layout">
     <div class="card script-card" id="drop-zone">
-      <div class="card-head"><span class="card-title">대본</span><span class="count" id="script-count"></span></div>
+      <div class="card-head"><span class="card-title">대본 <span class="count" id="script-count"></span></span><span class="file-pick"><input type="file" id="in-file" accept=".txt,.docx,.md"><label for="in-file" class="btn sm">파일 불러오기</label></span></div>
       <textarea id="in-script" rows="14" placeholder="콘티 대본을 붙여넣거나 .txt / .docx 파일을 여기에 끌어다 놓으세요."></textarea>
-      <div class="file-pick"><input type="file" id="in-file" accept=".txt,.docx,.md"><label for="in-file" class="btn sm">파일 고르기</label><span class="note">.txt .docx 파일을 끌어다 놓아도 돼요.</span></div>
       <div class="drop-over" aria-hidden="true"><span>여기에 놓으면 불러와요</span></div>
     </div>
     <div class="card opt-card">
@@ -282,9 +253,11 @@
         <label class="fmt-page">목표 페이지 수<input type="number" id="in-pages" min="1" max="20" value="2" inputmode="numeric"></label>
         <label class="fmt-wt" hidden>캔버스 너비 (px)<input type="number" id="in-wwidth" min="690" max="1080" step="10" value="800" inputmode="numeric"></label>
         <label class="fmt-wt" hidden>목표 컷 수<input type="number" id="in-panels" min="1" max="60" value="12" inputmode="numeric"></label>
-        <label class="span2">범위 (선택)<input type="text" id="in-range" placeholder="예: #1 ~ #2"></label>
       </div>
-      <label>추가 지시 (선택)<textarea id="in-extra" rows="4" placeholder="예: 첫 페이지는 인물 소개 위주로."></textarea></label>
+      <details class="more-opts" id="more-opts"><summary>범위와 추가 지시 (선택)</summary>
+        <label>범위<input type="text" id="in-range" placeholder="예: #1 ~ #2"></label>
+        <label>추가 지시<textarea id="in-extra" rows="3" placeholder="예: 첫 페이지는 인물 소개 위주로."></textarea></label>
+      </details>
       <p id="split-status" class="status"></p>
       <div class="actionbar">
         <button type="button" id="btn-split" class="btn primary lg">컷 나누기</button>
@@ -397,6 +370,37 @@
 </section>
 </main>
 
+<div class="modal-back guide-back" id="guide" hidden>
+  <div class="modal guide-modal" role="dialog" aria-modal="true" aria-labelledby="guide-title">
+    <div class="gm-head"><h2 class="modal-title" id="guide-title">콘티 작성 가이드</h2><button type="button" class="icon-btn" id="guide-close" aria-label="닫기"><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <div class="guide-body">
+      <div class="guide-tabs seg" role="tablist" aria-label="가이드">
+        <button type="button" role="tab" data-gtab="how" aria-selected="true">작성법</button>
+        <button type="button" role="tab" data-gtab="ex" aria-selected="false">예시</button>
+        <button type="button" role="tab" data-gtab="ai" aria-selected="false">AI 프롬프트</button>
+      </div>
+      <div class="gpanel" data-gp="how">
+        <ol class="how">
+          <li><b>장면 머리</b><span>장면마다 번호와 장소, 시간을 적어요. 장소나 시간이 바뀌면 새 장면이에요.</span><code>#1. 학교 옥상 / 방과 후</code></li>
+          <li><b>지문</b><span>보이는 것만 짧게 써요. 한 줄이 대략 한 컷이 돼요. 카메라 거리(전경, 클로즈업)를 적어도 좋아요.</span><code>바람에 교복 치마가 날린다. 하늘이 난간에 기대 있다.</code></li>
+          <li><b>효과음</b><span>대시 사이에 적어요.</span><code>— 쾅 —</code></li>
+          <li><b>대사</b><span>이름 (행동) : "대사" 형식이에요. 행동은 빼도 돼요. 말투와 사투리는 그대로 옮겨져요.</span><code>하늘 (뒤돌아보며) : "늦었잖아."</code></li>
+          <li><b>캡션</b><span>시간이나 장소를 알리는 글은 [캡션]으로 적어요.</span><code>[캡션] 3일 전.</code></li>
+        </ol>
+        <p class="note">한 장면은 5~8컷, 한 컷의 대사는 1~2개가 읽기 좋아요. 등장인물 이름은 설정의 캐릭터 이름과 똑같이 쓰면 외형이 자동으로 붙어요.</p>
+      </div>
+      <div class="gpanel" data-gp="ex" hidden>
+        <pre class="codebox" id="guide-example"></pre>
+        <div class="row-btns"><button type="button" class="btn sm" data-copy="guide-example">복사</button><button type="button" class="btn sm primary" id="btn-use-example">대본 칸에 넣기</button></div>
+      </div>
+      <div class="gpanel" data-gp="ai" hidden>
+        <p class="note">ChatGPT, Gemini, Claude 같은 AI에게 이 프롬프트를 보내면 이 앱 형식에 맞는 콘티를 받을 수 있어요. 대괄호 부분을 채워서 보내세요.</p>
+        <pre class="codebox" id="guide-prompt"></pre>
+        <div class="row-btns"><button type="button" class="btn primary" data-copy="guide-prompt">프롬프트 복사</button></div>
+      </div>
+    </div>
+  </div>
+</div>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="app.js"></script>
 </body>

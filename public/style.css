@@ -305,7 +305,14 @@ body.kb-open{padding-bottom:var(--s4)}
    2. 콘티 입력
    ========================================================= */
 .input-layout{display:grid;gap:var(--s4)}
-.script-card textarea{min-height:42dvh;font-size:16px}
+.script-card textarea{min-height:0;height:max(170px,calc(100dvh - 666px));font-size:16px;margin-top:0}
+.script-card .card-head .file-pick{margin:0}
+.more-opts{margin-top:var(--s3)}
+.more-opts>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;min-height:44px;font-size:14px;font-weight:650;color:var(--mut);cursor:pointer}
+.more-opts>summary::-webkit-details-marker{display:none}
+.more-opts>summary::after{content:"";width:24px;height:24px;background:var(--arrow) center/11px no-repeat;transition:transform var(--t)}
+.more-opts[open]>summary::after{transform:rotate(180deg)}
+.more-opts>label:first-of-type{margin-top:0}
 
 /* =========================================================
    3. 컷 편집
@@ -548,7 +555,8 @@ body.sheet-pad{padding-bottom:min(56dvh,540px)}
   /* 입력 : 2단 */
   .input-layout{grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);align-items:start}
   .opt-card{position:sticky;top:var(--s5)}
-  .script-card textarea{min-height:calc(100dvh - 300px)}
+  .script-card textarea{height:calc(100dvh - 300px);min-height:260px}
+  .opt-card textarea{min-height:80px}
   .actionbar{max-width:none}
 
   /* 컷 편집 : 카드 격자 */
@@ -623,16 +631,10 @@ body.sheet-pad{padding-bottom:min(56dvh,540px)}
 }
 
 /* ---------- 콘티 가이드, 파일 끌어놓기 ---------- */
-.guide{padding:0;margin-bottom:var(--s4)}
-.guide>summary{list-style:none;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"t arr" "h arr";column-gap:var(--s2);padding:var(--s4);cursor:pointer;min-height:64px}
-.guide>summary::-webkit-details-marker{display:none}
-.guide>summary .card-title{grid-area:t}
-.guide>summary .g-help{grid-area:h;font-size:13px;color:var(--mut)}
-.guide>summary::after{content:"";grid-area:arr;align-self:center;width:32px;height:32px;border-radius:50%;background:var(--surface-2) var(--arrow) center/12px no-repeat;box-shadow:var(--clay-sm);transition:transform var(--t) var(--ease)}
-.guide[open]>summary::after{transform:rotate(180deg)}
-.guide-body{padding:0 var(--s4) var(--s4)}
-.guide[open] .guide-body{animation:fold 220ms var(--ease)}
-.guide-tabs{grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 var(--s3)}
+.guide-modal{max-width:720px;display:flex;flex-direction:column;max-height:88dvh;overflow:hidden;padding-bottom:0}
+.gm-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s3);flex:none;margin-bottom:var(--s3)}
+.guide-modal .guide-body{overflow:auto;overscroll-behavior:contain;margin:0 calc(-1 * var(--s5));padding:0 var(--s5) calc(var(--s5) + var(--safe-b))}
+.guide-tabs{grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 var(--s3);position:sticky;top:0;z-index:1}
 .guide-tabs button[aria-selected=true]{background:var(--surface-2);color:var(--ink);box-shadow:var(--clay-sm)}
 .how{list-style:none;margin:0;padding:0;display:grid;gap:var(--s2)}
 .how li{display:grid;gap:4px;padding:var(--s3);border-radius:var(--r-md);background:var(--surface-2);box-shadow:var(--clay-in)}
@@ -640,12 +642,12 @@ body.sheet-pad{padding-bottom:min(56dvh,540px)}
 .how span{font-size:13px;color:var(--mut)}
 .how code,.codebox{font-family:var(--font)}
 .how code{display:block;font-size:13px;padding:6px 10px;border-radius:10px;background:var(--field);color:var(--ink);overflow-wrap:anywhere}
-.codebox{margin:0;padding:var(--s3) var(--s4);border-radius:var(--r-md);background:var(--field);box-shadow:var(--clay-in);font-size:13px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;max-height:48dvh;overflow:auto;color:var(--ink)}
+.codebox{margin:0;padding:var(--s3) var(--s4);border-radius:var(--r-md);background:var(--field);box-shadow:var(--clay-in);font-size:13px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
 .script-card{position:relative}
 .drop-over{position:absolute;inset:6px;display:none;place-items:center;border-radius:calc(var(--r-xl) - 4px);border:3px dashed var(--acc);background:color-mix(in srgb,var(--surface) 82%,transparent);font-weight:750;color:var(--acc-text);pointer-events:none}
 .script-card.dragging .drop-over{display:grid;animation:fade 140ms var(--ease)}
 @media (min-width:1024px){
-  .guide-body .gpanel[data-gp=how] .how{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+  .guide-body .gpanel[data-gp=how] .how{grid-template-columns:repeat(2,minmax(0,1fr))}
   .opt-card .actionbar{position:static}
 }
 

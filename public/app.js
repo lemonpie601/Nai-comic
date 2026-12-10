@@ -1090,7 +1090,28 @@ async function copyText(text) {
 function bindGuide() {
   $('#guide-example').textContent = GUIDE_EXAMPLE;
   $('#guide-prompt').textContent = GUIDE_PROMPT;
-  const g = $('#guide'); if (!(project.script || '').trim()) g.open = true;
+  const g = $('#guide');
+  let opener = null;
+  const close = () => {
+    if (g.hidden) return;
+    document.removeEventListener('keydown', onKey, true);
+    const done = () => { g.hidden = true; g.classList.remove('closing'); document.body.classList.remove('modal-open'); };
+    if (reducedMotion()) done(); else { g.classList.add('closing'); setTimeout(done, 180); }
+    try { opener && opener.focus(); } catch (e) { /* ignore */ }
+  };
+  function onKey(e) {
+    if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+    if (e.key === 'Tab') {
+      const f = $$('button,a[href]', g).filter(x => !x.disabled && x.offsetParent !== null), a = f[0], b = f[f.length - 1];
+      if (e.shiftKey && document.activeElement === a) { e.preventDefault(); b.focus(); }
+      else if (!e.shiftKey && document.activeElement === b) { e.preventDefault(); a.focus(); }
+    }
+  }
+  const open = () => { opener = document.activeElement; g.hidden = false; document.body.classList.add('modal-open'); document.addEventListener('keydown', onKey, true); requestAnimationFrame(() => $('#guide-close').focus()); };
+  $('#btn-guide').addEventListener('click', open);
+  $('#guide-close').addEventListener('click', close);
+  g.addEventListener('pointerdown', e => { if (e.target === g) close(); });
+  window.__openGuide = open;
   g.addEventListener('click', async e => {
     const t = e.target.closest('[data-gtab]');
     if (t) {
@@ -1109,7 +1130,7 @@ function bindGuide() {
       const sc = $('#in-script');
       if (sc.value.trim() && !(await uiConfirm({ title: '예시 넣기', message: '지금 대본을 예시로 바꿀까요?', okText: '바꾸기', danger: true }))) return;
       sc.value = GUIDE_EXAMPLE; project.script = GUIDE_EXAMPLE; saveProject(); sc.dispatchEvent(new Event('input'));
-      showToast('예시를 대본 칸에 넣었어요.');
+      close(); showToast('예시를 대본 칸에 넣었어요.');
     }
   });
 }
@@ -2194,6 +2215,7 @@ function bindShell() {
   $$('[data-fmt]').forEach(b => b.addEventListener('click', () => { if (fmt.value === b.dataset.fmt) return; fmt.value = b.dataset.fmt; fmt.dispatchEvent(new Event('change')); syncSeg(); }));
   fmt.addEventListener('change', syncSeg); syncSeg();
   // 대본 글자 수
+  if (isDesk() || (project.range || project.extra)) $('#more-opts').open = true;
   const sc = $('#in-script'), cnt = () => { $('#script-count').textContent = sc.value ? `${sc.value.length.toLocaleString()}자` : ''; };
   sc.addEventListener('input', cnt); cnt();
   // 폰 키보드가 올라오면 하단 탭/버튼 숨김
