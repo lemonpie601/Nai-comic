@@ -8,11 +8,11 @@ const MAX_AREA = 1048576;
 const DEFAULT_SETTINGS = () => ({
   naiKey: '', naiModel: 'nai-diffusion-5-full', steps: 23, scale: 5, sampler: 'k_euler_ancestral',
   naiMode: 'proxy',
-  llmProvider: 'anthropic',
+  llmProvider: 'gemini',
   llm: {
     anthropic: { key: '', model: 'claude-sonnet-4-5' },
     openai: { key: '', model: 'gpt-4.1' },
-    gemini: { key: '', model: 'gemini-2.5-pro' },
+    gemini: { key: '', model: 'gemini-3.8-flash' },
     openrouter: { key: '', model: 'openrouter/auto' },
     custom: { key: '', model: '', base: '' },
   },
@@ -620,9 +620,22 @@ function bindSettings() {
     const c = settings.llm[settings.llmProvider];
     $('#s-llmKey').value = c.key || ''; $('#s-llmModel').value = c.model || ''; $('#s-llmBase').value = c.base || '';
     $('#lbl-llmBase').style.display = settings.llmProvider === 'custom' ? '' : 'none';
+    const help = {
+      gemini: ['Google AI Studio에서 무료로 키를 받을 수 있어요.', 'https://aistudio.google.com/apikey', 'aistudio.google.com/apikey'],
+      anthropic: ['Anthropic 콘솔에서 키를 만드세요.', 'https://console.anthropic.com/settings/keys', 'console.anthropic.com'],
+      openai: ['OpenAI 플랫폼에서 키를 만드세요.', 'https://platform.openai.com/api-keys', 'platform.openai.com/api-keys'],
+      openrouter: ['OpenRouter에서 키를 만드세요.', 'https://openrouter.ai/keys', 'openrouter.ai/keys'],
+      custom: ['OpenAI 호환 서버의 Base URL과 키를 넣으세요.', '', ''],
+    }[settings.llmProvider];
+    const kh = $('#llm-keyhelp'); kh.textContent = help[0] + ' ';
+    if (help[1]) { const a = document.createElement('a'); a.href = help[1]; a.target = '_blank'; a.rel = 'noopener'; a.textContent = help[2]; kh.appendChild(a); }
+    $('#dl-llm-models').innerHTML = ''; $('#lbl-llmPick').hidden = true; setStatus('#llm-status', '');
   };
   prov.addEventListener('change', () => { settings.llmProvider = prov.value; fillLlm(); saveSettings(); });
   $('#s-llmKey').addEventListener('input', e => { settings.llm[settings.llmProvider].key = e.target.value; saveSettings(); });
+  $('#s-llmKey').addEventListener('change', e => { if (e.target.value.trim().length > 15) loadLlmModels(true); });
+  $('#btn-llm-models').addEventListener('click', () => loadLlmModels(false));
+  $('#s-llmPick').addEventListener('change', e => { if (!e.target.value) return; settings.llm[settings.llmProvider].model = e.target.value; $('#s-llmModel').value = e.target.value; saveSettings(); setStatus('#llm-status', `모델: ${e.target.value}`); });
   $('#s-llmModel').addEventListener('input', e => { settings.llm[settings.llmProvider].model = e.target.value; saveSettings(); });
   $('#s-llmBase').addEventListener('input', e => { settings.llm[settings.llmProvider].base = e.target.value; saveSettings(); });
   fillLlm();
@@ -962,18 +975,7 @@ function bindInput() {
   sf.addEventListener('change', () => { project.sfxFont = sf.value; saveProject(); ensureOvFonts([], sf.value); });
   $('#ex-folder').value = project.folder || '';
   $('#ex-folder').addEventListener('input', e => { project.folder = e.target.value; saveProject(); });
-  $('#in-file').addEventListener('change', async e => {
-    const f = e.target.files[0]; if (!f) return;
-    try {
-      let text;
-      if (/\.docx$/i.test(f.name)) {
-        const r = await mammoth.extractRawText({ arrayBuffer: await f.arrayBuffer() });
-        text = r.value;
-      } else text = await f.text();
-      $('#in-script').value = text; project.script = text; saveProject();
-      setStatus('#split-status', `${f.name} 불러옴 (${text.length}자)`);
-    } catch (err) { setStatus('#split-status', '파일을 읽지 못했습니다: ' + err.message, true); }
-  });
+  $('#in-file').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; loadScriptFile(f); });
   $('#btn-split').addEventListener('click', splitScript);
 }
 function applyFormatUI() {
@@ -988,6 +990,157 @@ function updateExportUI() {
   $('#btn-zip').textContent = wt ? 'ZIP 다운로드 (조각 JPG)' : 'ZIP 다운로드';
 }
 function setStatus(sel_, msg, err) { const el = $(sel_); el.textContent = msg; el.classList.toggle('err', !!err); }
+
+/* ===== LLM 모델 목록 불러오기 ===== */
+async function loadLlmModels(quiet) {
+  const p = settings.llmProvider, c = settings.llm[p], st = (t, err) => setStatus('#llm-status', t, err);
+  if (!c.key) { if (!quiet) st('먼저 API 키를 넣으세요.', true); return; }
+  const btn = $('#btn-llm-models'); btn.disabled = true; st('모델 목록을 불러오는 중...');
+  try {
+    let ids = [];
+    if (p === 'gemini') {
+      let token = '', n = 0;
+      do {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?pageSize=200${token ? '&pageToken=' + encodeURIComponent(token) : ''}`, { headers: { 'x-goog-api-key': c.key } });
+        if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 160)}`);
+        const j = await r.json();
+        ids.push(...(j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace(/^models\//, '')));
+        token = j.nextPageToken || ''; n++;
+      } while (token && n < 5);
+      ids = ids.filter(id => /gemini|gemma/i.test(id) && !/embedding|tts|image|audio|live|robotics/i.test(id));
+    } else if (p === 'anthropic') {
+      const r = await fetch('https://api.anthropic.com/v1/models?limit=100', { headers: { 'x-api-key': c.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' } });
+      if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 160)}`);
+      ids = ((await r.json()).data || []).map(m => m.id);
+    } else {
+      let base = { openai: 'https://api.openai.com/v1', openrouter: 'https://openrouter.ai/api/v1' }[p];
+      if (p === 'custom') base = (c.base || '').replace(/\/+$/, '');
+      if (!base) throw new Error('Base URL을 먼저 넣으세요.');
+      const r = await fetch(base + '/models', { headers: { Authorization: 'Bearer ' + c.key } });
+      if (!r.ok) throw new Error(`${r.status} ${(await r.text()).slice(0, 160)}`);
+      ids = ((await r.json()).data || []).map(m => m.id);
+      if (p === 'openai') ids = ids.filter(id => /^(gpt|o\d|chatgpt)/i.test(id) && !/audio|realtime|transcribe|tts|image|search|embedding/i.test(id));
+    }
+    ids = [...new Set(ids)].sort((a, b) => b.localeCompare(a, 'en', { numeric: true }));
+    if (!ids.length) throw new Error('쓸 수 있는 모델이 없어요.');
+    $('#dl-llm-models').innerHTML = ids.map(id => `<option value="${esc(id)}">`).join('');
+    const pick = $('#s-llmPick');
+    pick.innerHTML = `<option value="">모델 ${ids.length}개</option>` + ids.map(id => `<option value="${esc(id)}" ${id === c.model ? 'selected' : ''}>${esc(id)}</option>`).join('');
+    $('#lbl-llmPick').hidden = false;
+    st(`모델 ${ids.length}개를 불러왔어요.` + (ids.includes(c.model) ? '' : ` 지금 모델(${c.model || '없음'})은 목록에 없어요.`), !ids.includes(c.model));
+  } catch (e) {
+    st('모델을 불러오지 못했어요: ' + e.message + (/401|403|API key|permission/i.test(e.message) ? ' (키를 확인하세요)' : ''), true);
+  } finally { btn.disabled = false; }
+}
+
+/* ===== 콘티 작성 가이드 ===== */
+const GUIDE_EXAMPLE = `#1. 학교 옥상 / 방과 후
+
+[캡션] 장마가 끝난 첫날.
+
+바람에 걸린 현수막이 펄럭인다. 하늘이 난간에 기대 운동장을 내려다본다.
+
+— 끼익 —
+
+옥상 철문이 열린다. 숨을 몰아쉬는 도윤이 문틀을 붙잡는다.
+
+도윤 (헉헉대며) : "너… 또 여기 있었냐."
+
+하늘 (돌아보지 않고) : "늦었잖아."
+
+도윤이 손에 든 우유 두 개를 내민다. 하늘이 하나를 받아 빨대를 꽂는다.
+
+하늘 : "딸기 아니면 안 먹는다니까."
+
+도윤 (우유를 확인하며) : "……바나나네."
+
+#2. 운동장 / 같은 시각
+
+축구공이 철망에 부딪혀 튀어 오른다.
+
+— 철컹 —
+
+공을 쫓던 1학년이 옥상을 올려다본다. 난간 위로 두 사람의 그림자가 겹친다.`;
+const GUIDE_PROMPT = `너는 만화·웹툰 콘티 작가야. 아래 정보로 [페이지 만화 2페이지 / 세로 웹툰 12컷] 분량의 콘티를 써 줘.
+
+[작품 정보]
+- 제목: [제목]
+- 장르와 분위기: [예: 학원 로맨스, 밝고 잔잔함]
+- 시대·배경: [예: 현대 한국의 고등학교]
+- 등장인물: [이름 - 나이, 성격, 말투] (여러 명이면 줄을 나눠서)
+- 이번 화 줄거리: [3~5문장]
+
+[형식 규칙 - 꼭 지켜 줘]
+1. 장면마다 "#번호. 장소 / 시간" 한 줄로 시작한다. 장소나 시간이 바뀌면 새 장면이다.
+2. 지문은 눈에 보이는 행동과 구도만 짧게 쓴다. 한 줄이 한 컷 분량이다.
+3. 효과음은 "— 효과음 —" 형식으로 따로 한 줄에 쓴다.
+4. 대사는 이름 (행동) : "대사" 형식으로 쓴다. 한 컷에 대사는 1~2개만.
+5. 시간이나 장소를 알리는 글은 "[캡션] 문장" 형식으로 쓴다.
+6. 인물 이름은 위 등장인물 이름을 그대로 쓴다.
+7. 장면 전환과 시간 흐름이 자연스럽게 이어지고, 마지막 컷은 다음 화가 궁금해지게 끝낸다.
+8. 맞춤법과 문장 부호를 지키되, 인물의 말투(사투리, 아기 말투 등)는 일부러 살린다.
+9. 콘티 말고 다른 설명이나 해설은 쓰지 않는다.`;
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; }
+  catch (e) {
+    const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e2) { /* ignore */ } ta.remove(); return ok;
+  }
+}
+function bindGuide() {
+  $('#guide-example').textContent = GUIDE_EXAMPLE;
+  $('#guide-prompt').textContent = GUIDE_PROMPT;
+  const g = $('#guide'); if (!(project.script || '').trim()) g.open = true;
+  g.addEventListener('click', async e => {
+    const t = e.target.closest('[data-gtab]');
+    if (t) {
+      $$('[data-gtab]', g).forEach(b => b.setAttribute('aria-selected', b === t ? 'true' : 'false'));
+      $$('.gpanel', g).forEach(pn => { pn.hidden = pn.dataset.gp !== t.dataset.gtab; });
+      return;
+    }
+    const c = e.target.closest('[data-copy]');
+    if (c) {
+      const ok = await copyText(document.getElementById(c.dataset.copy).textContent);
+      const old = c.textContent; c.textContent = ok ? '복사했어요' : '복사 실패'; setTimeout(() => { c.textContent = old; }, 1600);
+      if (ok) showToast('클립보드에 복사했어요.');
+      return;
+    }
+    if (e.target.closest('#btn-use-example')) {
+      const sc = $('#in-script');
+      if (sc.value.trim() && !(await uiConfirm({ title: '예시 넣기', message: '지금 대본을 예시로 바꿀까요?', okText: '바꾸기', danger: true }))) return;
+      sc.value = GUIDE_EXAMPLE; project.script = GUIDE_EXAMPLE; saveProject(); sc.dispatchEvent(new Event('input'));
+      showToast('예시를 대본 칸에 넣었어요.');
+    }
+  });
+}
+async function loadScriptFile(f) {
+  if (!f) return;
+  if (!/\.(txt|md|docx)$/i.test(f.name)) { setStatus('#split-status', '.txt 또는 .docx 파일만 불러올 수 있어요.', true); return; }
+  try {
+    let text;
+    if (/\.docx$/i.test(f.name)) {
+      const r = await mammoth.extractRawText({ arrayBuffer: await f.arrayBuffer() });
+      text = r.value;
+    } else text = await f.text();
+    text = text.replace(/\r\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    const sc = $('#in-script');
+    if (sc.value.trim() && !(await uiConfirm({ title: '파일 불러오기', message: `지금 대본을 "${f.name}" 내용으로 바꿀까요?`, okText: '바꾸기' }))) return;
+    sc.value = text; project.script = text; saveProject(); sc.dispatchEvent(new Event('input'));
+    setStatus('#split-status', `${f.name} 불러옴 (${text.length.toLocaleString()}자)`);
+    showToast(`${f.name}을(를) 불러왔어요.`);
+  } catch (err) { setStatus('#split-status', '파일을 읽지 못했어요: ' + err.message, true); }
+}
+function bindDrop() {
+  const z = $('#drop-zone'); let depth = 0;
+  const has = e => Array.from((e.dataTransfer && e.dataTransfer.types) || []).includes('Files');
+  z.addEventListener('dragenter', e => { if (!has(e)) return; e.preventDefault(); depth++; z.classList.add('dragging'); });
+  z.addEventListener('dragover', e => { if (!has(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+  z.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) z.classList.remove('dragging'); });
+  z.addEventListener('drop', e => { if (!has(e)) return; e.preventDefault(); depth = 0; z.classList.remove('dragging'); loadScriptFile(e.dataTransfer.files[0]); });
+  // 입력 탭 아무 데나 떨어뜨려도 받는다 (브라우저가 파일을 열어 버리는 것 방지)
+  window.addEventListener('dragover', e => { if (has(e)) e.preventDefault(); });
+  window.addEventListener('drop', e => { if (!has(e)) return; e.preventDefault(); if (curTab === 'input' && !z.contains(e.target)) loadScriptFile(e.dataTransfer.files[0]); });
+}
 
 /* ===== LLM ===== */
 function templateDescription() {
@@ -1072,9 +1225,9 @@ async function callLLM(system, user) {
     return (j.content || []).map(x => x.text || '').join('');
   }
   if (p === 'gemini') {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(c.model)}:generateContent?key=${encodeURIComponent(c.key)}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(c.model.replace(/^models\//, ''))}:generateContent`;
     const r = await fetch(url, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': c.key },
       body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: [{ role: 'user', parts: [{ text: user }] }], generationConfig: { responseMimeType: 'application/json' } }),
     });
     if (!r.ok) await fail(r);
@@ -2097,7 +2250,7 @@ async function renderExportPreview() {
 /* ===== 초기화 ===== */
 async function init() {
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) { /* ignore */ }
-  bindSettings(); bindCharEvents(); ensureDemoToggle(); bindInput(); bindStory(); bindCompose(); bindShell();
+  bindSettings(); bindCharEvents(); ensureDemoToggle(); bindInput(); bindStory(); bindCompose(); bindShell(); bindGuide(); bindDrop();
   refreshSpeakers();
   $('#btn-gen').addEventListener('click', () => runQueue(false));
   $('#btn-gen-all').addEventListener('click', async () => { if (await uiConfirm({ title: '전체 다시 생성', message: '이미 생성된 컷도 모두 다시 생성합니다 (Anlas 소모). 계속할까요?', okText: '다시 생성', danger: true })) runQueue(true); });
