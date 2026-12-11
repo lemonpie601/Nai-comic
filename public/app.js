@@ -1410,7 +1410,7 @@ function estimateBeats(script) {
     if (/^---+$/.test(l)) continue;
     if (/^[—–-]{1,2}\s*.+\s*[—–-]{1,2}$/.test(l)) continue;           // — 효과음 —
     if (/^\[(캡션|연출)/.test(l)) continue;
-    if (/^\[\s*\d+\s*(페이지|p|P)\b/.test(l)) continue;          // [1페이지 / 1~5컷] 같은 구분 줄
+    if (/^\[\s*\d+\s*(페이지|p|P)(?![A-Za-z])/.test(l)) continue;          // [1페이지 / 1~5컷] 같은 구분 줄
     if (/^\[(배경|인서트)/.test(l)) { beats++; continue; }
     if (/^[^"“:：]{1,20}(\([^)]*\))?\s*[:：]\s*["“]/.test(l)) { dlg++; continue; }   // 이름 (행동) : "대사"
     beats++;
