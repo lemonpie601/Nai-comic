@@ -1410,6 +1410,7 @@ function estimateBeats(script) {
     if (/^---+$/.test(l)) continue;
     if (/^[—–-]{1,2}\s*.+\s*[—–-]{1,2}$/.test(l)) continue;           // — 효과음 —
     if (/^\[(캡션|연출)/.test(l)) continue;
+    if (/^\[\s*\d+\s*(페이지|p|P)\b/.test(l)) continue;          // [1페이지 / 1~5컷] 같은 구분 줄
     if (/^\[(배경|인서트)/.test(l)) { beats++; continue; }
     if (/^[^"“:：]{1,20}(\([^)]*\))?\s*[:：]\s*["“]/.test(l)) { dlg++; continue; }   // 이름 (행동) : "대사"
     beats++;
@@ -2091,7 +2092,8 @@ function normalizePages(data) {
 function mergeCast(cast) {
   const added = [];
   for (const c of cast) {
-    const name = c.name.trim(), prompt = c.prompt.trim();
+    // "령(담 령)"처럼 괄호로 붙은 본명·별칭은 떼고, 대사에서 부르는 이름으로 맞춘다
+    const name = c.name.replace(/\s*[(（][^)）]*[)）]\s*/g, '').trim() || c.name.trim(), prompt = c.prompt.trim();
     if (!name || !prompt) continue;
     const ex = settings.chars.find(x => x.name.trim() === name);
     if (ex) { if (!String(ex.prompt || '').trim()) { ex.prompt = prompt; added.push(name); } }
