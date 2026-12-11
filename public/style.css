@@ -1019,3 +1019,5 @@ label > .stepper{display:flex;width:max-content;margin-top:6px}
 .reprompt .rp-req{flex:1 1 auto;min-width:0}
 .reprompt .btn{flex:0 0 auto;white-space:nowrap}
 @media (max-width:599px){.reprompt{flex-wrap:wrap}.reprompt .btn{width:100%}}
+
+.sz2 label output{float:right;font-size:12px;color:var(--mut);font-variant-numeric:tabular-nums}

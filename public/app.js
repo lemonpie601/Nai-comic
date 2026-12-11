@@ -452,6 +452,9 @@ function bubbleLayout(ov) {
     a = (tw / 2 + fs * 0.55) * k; b = (th / 2 + fs * 0.45) * (k + 0.06);
     a = Math.max(a, b * 1.15);            // 세로로 길쭉한 원은 피한다
   }
+  // 세부 설정의 가로 폭·세로 높이 (글자가 넘치지 않게 최소는 글자 크기)
+  const sx = clamp(Number(ov.sx) || 1, 0.6, 2.5), sy = clamp(Number(ov.sy) || 1, 0.6, 2.5);
+  if (st !== 'none') { a = Math.max(a * sx, tw / 2 + fs * 0.3); b = Math.max(b * sy, th / 2 + fs * 0.2); }
   return { lines, fs, lh, font, bw: a * 2, bh: b * 2, a, b, th, tw };
 }
 function sfxLayout(ov) {
@@ -2761,10 +2764,7 @@ function selectOv(pi, id) {
   if (isDesk()) { if (sel) openSheet(false); }
   else if (sel) {
     closeSheetIfPeek();
-    // 화면에서 너무 작으면 그 부분을 크게 보여 준다
-    const ov = selOv(), cv = document.getElementById('cv-' + pi);
-    if (ov && cv && zoom <= 1.01) { const bb = overlayBBox(ov), k = cv.getBoundingClientRect().width / cv.width; if ((bb[2] - bb[0]) * k < 110) requestAnimationFrame(zoomToSel); else revealSel(); }
-    else revealSel();
+    revealSel();
   }
   else if (!$('#ws').classList.contains('show-tools')) closeSheet();
   $('#insp-title').textContent = selLabel();
@@ -2823,7 +2823,7 @@ function cxApplyStyle(ov, v) {
       snap(pi); ov.size = clamp(ov.size + (a === 'bigger' ? st : -st), range[0], range[1]);
       saveProject(); drawCanvas(pi); $('#cx-size-v').textContent = ov.size;
     } else if (a === 'tail') { tailMode = !tailMode; refreshSelBox(pi); drawCanvas(pi); syncCtxBar(); showToast(tailMode ? '캔버스를 끌면 꼬리 끝이 움직여요.' : '꼬리 조절을 껐어요.'); }
-    else if (a === 'more') openSheet(false, true);
+    else if (a === 'more') { openSheet(false, true); setTimeout(revealSel, 320); }
     else if (a === 'del') deleteSel();
   });
   pop.addEventListener('click', e => { const c = e.target.closest('[data-st]'); const ov = selOv(); if (!c || !ov) return; cxApplyStyle(ov, c.dataset.st); $$('.cx-chip', pop).forEach(x => x.classList.toggle('on', x === c)); });
@@ -2861,7 +2861,8 @@ function revealSel() {
     const ov = selOv(), cv = document.getElementById('cv-' + curPage); if (!ov || !cv) return;
     const r = cv.getBoundingClientRect(), k = r.width / cv.width, bb = overlayBBox(ov);
     const top = r.top + bb[1] * k, bottom = r.top + bb[3] * k;
-    const bar = $('#ctx-bar'), sheetTop = bar && !bar.hidden ? bar.getBoundingClientRect().top : window.innerHeight - $('#inspector').offsetHeight;
+    const bar = $('#ctx-bar'), open = $('#ws').classList.contains('sheet-open');
+    const sheetTop = open ? $('#inspector').getBoundingClientRect().top : bar && !bar.hidden ? bar.getBoundingClientRect().top : window.innerHeight;
     const st = $('#stage');
     if (bottom > sheetTop - 12) {
       const d = bottom - (sheetTop - 24);
@@ -3021,6 +3022,10 @@ function refreshSelBox(pi) {
 
     <label class="f-dup">문구<textarea id="selta-${pi}" rows="2">${esc(ov.text)}</textarea></label>
     ${ov.type === 'bubble' ? `<label class="f-dup">말풍선 모양 <select data-selp="style">${optHtml(BUBBLE_STYLES, ov.style || 'normal')}</select></label>` : ''}
+    ${ov.type === 'bubble' && ov.style !== 'none' ? `<div class="grid2 sz2">
+      <label>가로 폭 <output>${Math.round((Number(ov.sx) || 1) * 100)}%</output><input type="range" data-selp="sx" min="60" max="250" step="5" value="${Math.round((Number(ov.sx) || 1) * 100)}"></label>
+      <label>세로 높이 <output>${Math.round((Number(ov.sy) || 1) * 100)}%</output><input type="range" data-selp="sy" min="60" max="250" step="5" value="${Math.round((Number(ov.sy) || 1) * 100)}"></label>
+    </div>` : ''}
     ${ov.type === 'bubble' && ov.style !== 'thought' && ov.style !== 'none' ? `<label>꼬리 굵기 <input type="range" data-selp="tailW" min="30" max="200" step="10" value="${Math.round((Number(ov.tailW) || 1) * 100)}"></label>` : ''}
     ${ov.type === 'bubble' ? linkCtlHtml(pi, ov) : ''}
     ${ov.type === 'caption' ? `<label class="f-dup">캡션 모양 <select data-selp="style">${optHtml(CAPTION_STYLES, ov.style || 'box')}</select></label>` : ''}
@@ -3132,6 +3137,7 @@ function bindCompose() {
     }
     else if (e.target.dataset.selp === 'noTail') { ov.noTail = e.target.checked; }
     else if (e.target.dataset.selp === 'tailW') { ov.tailW = Number(e.target.value) / 100; }
+    else if (e.target.dataset.selp === 'sx' || e.target.dataset.selp === 'sy') { ov[e.target.dataset.selp] = Number(e.target.value) / 100; const o = e.target.previousElementSibling; if (o && o.tagName === 'OUTPUT') o.textContent = e.target.value + '%'; }
     else if (e.target.dataset.selp === 'style') {
       ov.style = e.target.value;
       // 콘티 쪽 값도 맞춰 둔다 (다시 동기화돼도 유지)
