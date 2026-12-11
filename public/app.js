@@ -1069,7 +1069,7 @@ function bindSettings() {
       openrouter: ['OpenRouter에서 키를 만드세요.', 'https://openrouter.ai/keys', 'openrouter.ai/keys'],
       custom: ['OpenAI 호환 서버의 Base URL과 키를 넣으세요.', '', ''],
     }[settings.llmProvider];
-    const kh = $('#llm-keyhelp'); kh.textContent = help[0] + ' ';
+    const kh = $('#llm-keyhelp'); kh.textContent = help[1] ? '키 발급: ' : '';
     if (help[1]) { const a = document.createElement('a'); a.href = help[1]; a.target = '_blank'; a.rel = 'noopener'; a.textContent = help[2]; kh.appendChild(a); }
     $('#dl-llm-models').innerHTML = ''; $('#lbl-llmPick').hidden = true; setStatus('#llm-status', '');
   };
@@ -1081,8 +1081,7 @@ function bindSettings() {
   const rsNote = () => {
     const p = settings.llmProvider, eff = reasoningFor(p), r = settings.reasoning || '';
     const name = { anthropic: 'Claude', gemini: 'Gemini', openai: 'OpenAI', openrouter: 'OpenRouter', custom: '호환 서버' }[p];
-    $('#reasoning-note').textContent = !r ? '모델이 정한 기본 강도로 생각해요.'
-      : (eff !== r ? `${name}에는 "${eff}"로 보내요. ` : '') + '모델이 이 단계를 지원하지 않으면 기본값으로 자동 재요청해요. 높을수록 콘티 해석이 꼼꼼해지지만 느리고 비용이 늘어요.';
+    $('#reasoning-note').textContent = r && eff !== r ? `${name}에는 "${eff}"로 보내요.` : '';
   };
   rs.addEventListener('change', () => { settings.reasoning = rs.value; saveSettings(); rsNote(); });
   $('#s-llmProvider').addEventListener('change', rsNote); rsNote();
@@ -3524,7 +3523,7 @@ async function loadDemo(kind) {
 function ensureDemoToggle() {
   const lab = document.createElement('label');
   lab.className = 'switch';
-  lab.innerHTML = '<input type="checkbox" id="demo-flag"><span class="sw" aria-hidden="true"></span><span>데모 이미지 사용 (API를 부르지 않아요)</span>';
+  lab.innerHTML = '<input type="checkbox" id="demo-flag"><span class="sw" aria-hidden="true"></span><span>데모 이미지 사용</span>';
   $('#demo-row').after(lab);
   const cb = $('#demo-flag'); cb.checked = !!settings.demo;
   cb.addEventListener('change', () => { settings.demo = cb.checked; saveSettings(); updateStatus(); });
@@ -4126,4 +4125,28 @@ function setBarHidden(v) { barHidden = v; const top = $('.top'); if (top) top.cl
   };
   mq.addEventListener ? mq.addEventListener('change', place) : mq.addListener(place);
   place();
+})();
+
+
+/* 정보(i) 버튼: 누르면 작은 말풍선으로 설명을 보여 준다 */
+(function infoPops() {
+  let pop = null, owner = null;
+  const close = () => { if (pop) { pop.remove(); pop = null; } if (owner) owner.setAttribute('aria-expanded', 'false'); owner = null; };
+  document.addEventListener('click', e => {
+    const b = e.target.closest('.info-btn');
+    if (!b) { if (pop && !e.target.closest('.info-pop')) close(); return; }
+    e.preventDefault(); e.stopPropagation();
+    if (owner === b) { close(); return; }
+    close(); owner = b; b.setAttribute('aria-expanded', 'true');
+    pop = document.createElement('div'); pop.className = 'info-pop'; pop.setAttribute('role', 'tooltip'); pop.textContent = b.dataset.info;
+    document.body.appendChild(pop);
+    const r = b.getBoundingClientRect(), w = Math.min(300, window.innerWidth - 24);
+    pop.style.width = w + 'px';
+    const left = clamp(r.left + r.width / 2 - w / 2, 12, window.innerWidth - w - 12);
+    const below = r.bottom + 8 + pop.offsetHeight < window.innerHeight - 20;
+    pop.style.left = left + 'px'; pop.style.top = (below ? r.bottom + 8 : r.top - 8 - pop.offsetHeight) + 'px';
+  }, true);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && pop) { const o = owner; close(); o && o.focus(); } });
+  window.addEventListener('scroll', close, true); window.addEventListener('resize', close);
+  window.addEventListener('hashchange', close); document.addEventListener('pointerdown', e => { if (pop && !e.target.closest('.info-pop,.info-btn')) close(); }, true);
 })();

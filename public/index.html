@@ -76,30 +76,29 @@
 <!-- 1. 설정 -->
 <section id="sec-settings" data-tab="settings" role="tabpanel" aria-labelledby="tab-settings" hidden>
   <div class="screen-head">
-    <div><h2>설정</h2><p class="help">API 키와 기본 프롬프트를 한 번만 정해 두세요.</p></div>
+    <div><h2>설정</h2></div>
   </div>
   <div id="settings-details" class="settings-layout">
     <nav class="set-nav" id="set-nav" aria-label="설정 항목"></nav>
     <div class="set-body">
 
     <div class="group group-start" data-g="start">
-      <div class="g-head"><span class="g-title">시작하기</span><span class="g-help">세 단계면 첫 컷이 나와요</span></div>
+      <div class="g-head"><span class="g-title">시작하기</span><button type="button" class="info-btn" data-info="키와 설정은 이 브라우저에만 저장돼요. 공용 기기에서는 쓰고 나서 백업·초기화에서 모두 지우세요." aria-label="도움말">i</button></div>
       <div class="group-body">
         <ol class="onboard" id="onboard">
-          <li data-ob="key"><span class="ob-num">1</span><div><b>키 넣기</b><span>NovelAI와 AI 모델 키를 넣어요.</span><span class="ob-state"></span></div><button type="button" class="btn ghost sm" data-setopen="nai">열기</button></li>
-          <li data-ob="script"><span class="ob-num">2</span><div><b>콘티 넣기</b><span>대본을 붙여넣고 컷으로 나눠요.</span></div><button type="button" class="btn ghost sm" data-go="input">열기</button></li>
-          <li data-ob="gen"><span class="ob-num">3</span><div><b>생성하고 배치하기</b><span>컷 이미지를 뽑고 말풍선을 놓아요.</span></div><button type="button" class="btn ghost sm" data-go="generate">열기</button></li>
+          <li data-ob="key"><span class="ob-num">1</span><div><b>키 넣기</b><span class="ob-state"></span></div><button type="button" class="btn ghost sm" data-setopen="nai">열기</button></li>
+          <li data-ob="script"><span class="ob-num">2</span><div><b>콘티 넣기</b></div><button type="button" class="btn ghost sm" data-go="input">열기</button></li>
+          <li data-ob="gen"><span class="ob-num">3</span><div><b>생성하고 배치하기</b></div><button type="button" class="btn ghost sm" data-go="generate">열기</button></li>
         </ol>
         <div class="row-btns" id="demo-row">
           <button type="button" id="btn-demo" class="btn">데모로 둘러보기</button>
           <button type="button" id="btn-demo-wt" class="btn">웹툰 데모</button>
         </div>
-        <p class="note">키와 설정은 이 브라우저에만 저장돼요. 공용 기기에서는 사용 후 "백업·초기화"에서 모두 지우세요.</p>
       </div>
     </div>
 
     <details class="group" data-g="nai">
-      <summary><span class="g-title">NovelAI</span><span class="g-help">이미지 생성 키와 샘플링 값</span><span class="g-chip" id="chip-nai"></span></summary>
+      <summary><span class="g-title">NovelAI</span><button type="button" class="info-btn" data-info="가이던스가 높을수록 프롬프트를 강하게 따르고, 리스케일은 그때 색이 타는 걸 줄여요. 요청 간격은 컷마다 최소~최대 사이에서 무작위로 기다려요. 직접 호출은 CORS로 막힐 수 있어서 기본은 프록시예요." aria-label="도움말">i</button><span class="g-chip" id="chip-nai"></span></summary>
       <div class="group-body">
       <div class="field secret"><label for="s-naiKey">API 키 (Persistent API Token)</label><div class="field-row"><input type="password" id="s-naiKey" autocomplete="off" spellcheck="false" placeholder="pst-..."><button type="button" class="icon-btn" data-reveal="s-naiKey" aria-label="키 보기"><svg aria-hidden="true"><use href="#i-eye"/></svg></button></div></div>
       <div class="grid2">
@@ -127,21 +126,18 @@
         <label>노이즈 스케줄
           <select id="s-noise"><option value="karras">karras</option><option value="exponential">exponential</option><option value="polyexponential">polyexponential</option></select>
         </label>
-        <p class="note">가이던스가 높을수록 프롬프트를 더 강하게 따라요. 리스케일은 가이던스를 높였을 때 색이 타는 걸 줄여 줘요.</p>
       </details>
       <div class="sec-sep">요청 간격 (무작위)</div>
       <div class="grid2">
         <label>최소 (초)<input type="number" id="s-delayMin" min="1" max="120" step="0.5" inputmode="decimal"></label>
         <label>최대 (초)<input type="number" id="s-delayMax" min="1" max="120" step="0.5" inputmode="decimal"></label>
       </div>
-      <p class="note">컷 하나를 뽑은 뒤 최소~최대 사이에서 매번 무작위로 기다려요. 최소 1초, 최대 120초.</p>
       <p class="status" id="delay-status"></p>
-      <p class="note">직접 호출은 브라우저 보안 정책(CORS) 때문에 막힐 수 있어요. 기본값은 프록시예요.</p>
       </div>
     </details>
 
     <details class="group" data-g="llm">
-      <summary><span class="g-title">AI 모델</span><span class="g-help">대본을 컷으로 나누는 모델</span><span class="g-chip" id="chip-llm"></span></summary>
+      <summary><span class="g-title">AI 모델</span><span class="g-chip" id="chip-llm"></span></summary>
       <div class="group-body">
       <div class="grid2">
         <label class="span2">제공자
@@ -154,7 +150,7 @@
           </select>
         </label>
         <label id="lbl-llmBase">Base URL<input type="url" id="s-llmBase" placeholder="https://localhost:1234/v1" spellcheck="false"></label>
-        <p class="note" id="note-llmBase">https 주소면 어디든 쓸 수 있고, 내 컴퓨터에서 돌리는 모델(http://localhost, 127.0.0.1)도 돼요.</p>
+        <span id="note-llmBase" hidden></span>
       </div>
       <div class="field secret"><label for="s-llmKey">API 키</label><div class="field-row"><input type="password" id="s-llmKey" autocomplete="off" spellcheck="false"><button type="button" class="icon-btn" data-reveal="s-llmKey" aria-label="키 보기"><svg aria-hidden="true"><use href="#i-eye"/></svg></button></div></div>
       <p class="note" id="llm-keyhelp"></p>
@@ -177,7 +173,7 @@
     </details>
 
     <details class="group" data-g="style">
-      <summary><span class="g-title">스타일 프롬프트</span><span class="g-help">모든 컷에 붙는 화풍과 네거티브</span></summary>
+      <summary><span class="g-title">스타일 프롬프트</span></summary>
       <div class="group-body">
       <div id="sp-box" class="sp-box">
         <label>스타일 프리셋<select id="sp-list"></select></label>
@@ -196,7 +192,7 @@
     </details>
 
     <details class="group" data-g="chars">
-      <summary><span class="g-title">캐릭터</span><span class="g-help">컷마다 고르는 외형 프리셋</span><span class="g-chip" id="chip-chars"></span></summary>
+      <summary><span class="g-title">캐릭터</span><span class="g-chip" id="chip-chars"></span></summary>
       <div class="group-body">
       <div id="char-list"></div>
       <div class="row-btns">
@@ -207,11 +203,9 @@
     </details>
 
     <details class="group" data-g="fonts">
-      <summary><span class="g-title">내 폰트</span><span class="g-help">설치된 폰트, 폰트 파일</span></summary>
+      <summary><span class="g-title">내 폰트</span><button type="button" class="info-btn" data-info="추가한 폰트는 말풍선·효과음·캡션 폰트 목록에 들어가요. 설치 폰트는 그 폰트가 켜진 PC에서만 보이니 휴대폰에서는 파일을 올리세요. 파일은 이 브라우저에만 저장돼요." aria-label="도움말">i</button></summary>
       <div class="group-body">
-      <p class="note">효과음·말풍선·캡션 폰트 목록에 추가돼요. 폰트 파일은 이 브라우저에만 저장되고 어디에도 올라가지 않아요.</p>
       <div class="field"><label for="myfont-name">PC에 설치된 폰트 이름</label><div class="field-row"><input type="text" id="myfont-name" autocomplete="off" spellcheck="false" placeholder="예: Sandoll 격동고딕"><button type="button" class="btn sm" id="btn-myfont-check">확인</button><button type="button" class="btn sm primary" id="btn-myfont-add">추가</button></div></div>
-      <p class="note">설치 폰트는 그 폰트가 켜져 있는 PC(예: 산돌구름 앱)에서만 보여요. 휴대폰에서는 파일 올리기를 쓰세요.</p>
       <div class="file-pick"><input type="file" id="myfont-file" accept=".ttf,.otf,.woff,.woff2"><label for="myfont-file" class="btn">폰트 파일 올리기</label><span class="note">.ttf .otf .woff .woff2</span></div>
       <p class="status" id="myfont-status"></p>
       <ul id="myfont-list" class="myfont-list"></ul>
@@ -219,9 +213,8 @@
     </details>
 
     <details class="group" data-g="sync">
-      <summary><span class="g-title">클라우드 동기화</span><span class="g-help">키와 프리셋을 암호화해 보관</span><span class="g-chip" id="chip-sync"></span></summary>
+      <summary><span class="g-title">클라우드 동기화</span><button type="button" class="info-btn" data-info="API 키·프롬프트·캐릭터를 브라우저에서 암호화해 서버에 보관해요. 비밀번호를 잊으면 아무도 되살릴 수 없어요." aria-label="도움말">i</button><span class="g-chip" id="chip-sync"></span></summary>
       <div class="group-body">
-      <p class="note">아이디와 비밀번호로 설정(API 키, 프롬프트, 캐릭터)을 브라우저에서 암호화해 서버에 보관해요. 비밀번호를 잊으면 아무도 되살릴 수 없어요.</p>
       <div class="grid2">
         <label>아이디<input type="text" id="sy-id" autocomplete="username" autocapitalize="off" spellcheck="false"></label>
         <label>비밀번호 (10자 이상)<input type="password" id="sy-pw" autocomplete="current-password"></label>
@@ -238,9 +231,8 @@
     </details>
 
     <details class="group" data-g="backup">
-      <summary><span class="g-title">백업·초기화</span><span class="g-help">파일로 옮기기, 모두 지우기</span></summary>
+      <summary><span class="g-title">백업·초기화</span><button type="button" class="info-btn" data-info="브라우저 데이터가 지워지면 작업도 사라져요. 키를 포함한 백업 파일은 남에게 보내지 마세요." aria-label="도움말">i</button></summary>
       <div class="group-body">
-      <p class="note">브라우저 데이터가 지워지면 작업도 사라져요. 파일로 백업하고 다른 기기에서 불러오세요. 키를 포함한 파일은 남에게 보내지 마세요.</p>
       <label class="switch"><input type="checkbox" id="bk-keys"><span class="sw" aria-hidden="true"></span><span>백업에 API 키 포함</span></label>
       <label class="switch"><input type="checkbox" id="bk-fonts"><span class="sw" aria-hidden="true"></span><span>작업 백업에 폰트 파일 포함</span></label>
       <div class="row-btns">
@@ -263,7 +255,7 @@
 <!-- 2. 콘티 입력 -->
 <section id="sec-input" data-tab="input" role="tabpanel" aria-labelledby="tab-input" hidden>
   <div class="screen-head">
-    <div><h2>콘티 입력</h2><p class="help">대본을 붙여넣거나 파일로 올리면 AI가 컷으로 나눠요.</p></div>
+    <div><h2>콘티 입력</h2></div>
     <div class="head-actions"><button type="button" class="btn sm" id="btn-guide">작성 가이드</button></div>
   </div>
   <div class="input-layout">
@@ -285,7 +277,7 @@
         <label class="fmt-wt" hidden>목표 컷 수<span class="num-rec"><input type="number" id="in-panels" data-stepper min="1" max="60" value="12" inputmode="numeric"><button type="button" class="btn sm rec-btn" data-rec="panels" hidden></button></span></label>
       </div>
       <p class="note beat-hint" id="beat-hint" hidden></p>
-      <details class="more-opts" id="more-opts"><summary><span class="mo-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-input"/></svg></span><span class="mo-t">범위와 추가 지시<small>선택 사항</small></span></summary>
+      <details class="more-opts" id="more-opts"><summary><span class="mo-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="#i-input"/></svg></span><span class="mo-t">범위와 추가 지시</span></summary>
         <label>범위<input type="text" id="in-range" placeholder="예: #1 ~ #2"></label>
         <label>추가 지시<textarea id="in-extra" rows="3" placeholder="예: 첫 페이지는 인물 소개 위주로."></textarea></label>
       </details>
@@ -300,7 +292,7 @@
 <!-- 3. 컷 편집 -->
 <section id="sec-story" data-tab="edit" role="tabpanel" aria-labelledby="tab-edit" hidden>
   <div class="screen-head">
-    <div><h2>컷 편집</h2><p class="help">컷을 눌러 샷, 캐릭터, 프롬프트, 대사를 고쳐요.</p></div>
+    <div><h2>컷 편집</h2></div>
     <div class="head-actions"><button type="button" class="btn sm ghost" id="btn-expand-all">모두 펼치기</button></div>
   </div>
   <div id="story"></div>
@@ -309,7 +301,7 @@
 <!-- 4. 생성·배치 -->
 <section id="sec-compose" data-tab="generate" role="tabpanel" aria-labelledby="tab-generate" hidden>
   <div class="screen-head">
-    <div><h2>생성·배치</h2><p class="help">컷 이미지를 뽑고 말풍선과 효과음을 올려요.</p></div>
+    <div><h2>생성·배치</h2></div>
   </div>
   <div class="ws" id="ws" data-pi="0">
     <aside class="ws-left">
@@ -388,7 +380,7 @@
             <button type="button" class="btn sm" data-pact="reset">말풍선 위치 초기화</button>
             <button type="button" class="btn sm" data-pact="jpg" id="btn-page-jpg">이 페이지 JPG</button>
           </div>
-          <p class="note kbd-help">단축키: Delete 삭제, Ctrl Z 실행 취소, 방향키 이동(Shift는 10px), Esc 선택 해제</p>
+          <p class="kbd-help">단축키 <button type="button" class="info-btn" data-info="Delete 삭제 · Ctrl+Z 실행 취소 · 방향키 이동(Shift는 10px) · Esc 선택 해제" aria-label="도움말">i</button></p>
         </div>
       </div>
     </aside>
@@ -399,7 +391,7 @@
 <!-- 5. 내보내기 -->
 <section id="sec-export" data-tab="export" role="tabpanel" aria-labelledby="tab-export" hidden>
   <div class="screen-head">
-    <div><h2>내보내기</h2><p class="help">완성한 페이지를 WebP·PNG·JPG 이미지나 ZIP으로 받아요.</p></div>
+    <div><h2>내보내기</h2></div>
   </div>
   <div class="export-layout">
     <div class="card preview-card">
@@ -453,7 +445,6 @@
           <li><b>연출</b><span>회상, 암전, 집중선, 슬로모션, 흐려지며 전환처럼 원하는 연출을 적어요. AI가 컷 효과와 모양을 골라요.</span><code>[연출: 회상] 어린 시절의 운동장.</code></li>
           <li><b>말풍선 느낌</b><span>(외치며) (속으로) (속삭이며) (전화로) (떨며)처럼 행동을 적으면 외침·생각·속삭임·전화·떨림 말풍선으로 바뀌어요.</span><code>도윤 (속으로) : "왜 하필 지금…"</code></li>
         </ol>
-        <p class="note">한 장면은 5~8컷, 한 컷의 대사는 1~2개가 읽기 좋아요. 등장인물 이름은 설정의 캐릭터 이름과 똑같이 쓰면 외형이 자동으로 붙어요.</p>
       </div>
       <div class="gpanel" data-gp="ex" hidden>
         <pre class="codebox" id="guide-example"></pre>

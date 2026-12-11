@@ -1029,3 +1029,12 @@ label > .stepper{display:flex;width:max-content;margin-top:6px}
 .rp-note{margin:0 2px 8px;font-size:13px}
 
 .seg.rp-seg{margin:12px 0 10px}
+
+/* 정보 버튼 */
+.info-btn{display:inline-grid;place-items:center;width:22px;height:22px;margin-left:6px;padding:0;border:0;border-radius:50%;background:var(--field);box-shadow:var(--clay-in);color:var(--mut);font:italic 800 12px/1 Georgia,serif;cursor:pointer;vertical-align:middle;flex:0 0 auto}
+.info-btn[aria-expanded="true"]{background:var(--acc);color:var(--acc-ink,#fff);box-shadow:none}
+.info-btn::before{content:'';position:absolute;inset:-11px}
+.info-btn{position:relative}
+.info-pop{position:fixed;z-index:200;padding:10px 14px;border-radius:14px;background:var(--ink);color:var(--surface);font-size:13px;line-height:1.55;box-shadow:0 10px 30px rgba(0,0,0,.25);animation:addPop 160ms var(--spring)}
+.kbd-help{margin:6px 0 0;font-size:12px;color:var(--mut)}
+.note:empty,.sn-t small:empty{display:none}
