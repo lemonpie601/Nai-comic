@@ -1049,3 +1049,9 @@ label > .stepper{display:flex;width:max-content;margin-top:6px}
   #sec-compose .screen-head:has(h2:only-child){display:none}
   #sec-compose{padding-bottom:150px}
 }
+@media (max-width:1023px){
+  /* 세로 웹툰은 캔버스 안에서 스크롤하니 화면 자체는 스크롤하지 않는다 */
+  #sec-compose:has(.stage.wt){padding-bottom:0}
+  body:has(#sec-compose:not([hidden]) .stage.wt) #main{min-height:0}
+  .stage.wt{max-height:none;height:calc(100dvh - var(--top-h) - var(--safe-t) - var(--tab-h) - var(--safe-b) - 160px)}
+}
