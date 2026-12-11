@@ -460,18 +460,15 @@
         <div class="row-btns"><button type="button" class="btn sm" data-copy="guide-example">복사</button><button type="button" class="btn sm primary" id="btn-use-example">대본 칸에 넣기</button></div>
       </div>
       <div class="gpanel" data-gp="ai" hidden>
-        <p class="note">ChatGPT, Gemini, Claude 같은 AI에게 이 프롬프트를 보내면 이 앱 형식에 맞는 콘티를 받을 수 있어요. 대괄호 부분을 채워서 보내세요.</p>
         <pre class="codebox" id="guide-prompt"></pre>
         <div class="row-btns"><button type="button" class="btn primary" data-copy="guide-prompt">프롬프트 복사</button></div>
       </div>
       <div class="gpanel" data-gp="rp" hidden>
-        <p class="note">AI 채팅으로 RP를 하다가 이 OOC를 보내면, 지금까지의 서사를 이 앱 형식의 콘티로 옮겨 줘요. 대괄호 부분(범위, 분량)을 고쳐서 보내세요.</p>
         <div class="seg rp-seg" role="radiogroup" aria-label="{{user}} 표현 방식">
           <button type="button" role="radio" data-rpv="appear">등장</button>
           <button type="button" role="radio" data-rpv="pov">1인칭</button>
           <button type="button" role="radio" data-rpv="absent">미등장</button>
         </div>
-        <p class="note rp-note" id="guide-rp-note"></p>
         <pre class="codebox" id="guide-rp"></pre>
         <div class="row-btns"><button type="button" class="btn primary" data-copy="guide-rp">OOC 복사</button></div>
       </div>

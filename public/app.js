@@ -1694,7 +1694,7 @@ function bindGuide() {
   $('#guide-example').textContent = GUIDE_EXAMPLE;
   $('#guide-prompt').textContent = GUIDE_PROMPT;
   const setRp = k => {
-    $('#guide-rp').textContent = rpPrompt(k); $('#guide-rp-note').textContent = RP_VARIANTS[k].note;
+    $('#guide-rp').textContent = rpPrompt(k);
     $$('[data-rpv]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.rpv === k)));
   };
   $$('[data-rpv]').forEach(b => b.addEventListener('click', () => setRp(b.dataset.rpv)));

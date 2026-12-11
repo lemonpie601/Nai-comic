@@ -1027,3 +1027,5 @@ label > .stepper{display:flex;width:max-content;margin-top:6px}
 
 .seg.rp-seg{grid-template-columns:repeat(3,minmax(0,1fr));margin:8px 0 6px}
 .rp-note{margin:0 2px 8px;font-size:13px}
+
+.seg.rp-seg{margin:12px 0 10px}
