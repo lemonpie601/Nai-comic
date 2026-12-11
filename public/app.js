@@ -1642,17 +1642,10 @@ const GUIDE_PROMPT = `너는 만화·웹툰 콘티 작가이자 연출가야. �
 9. 장면 전환과 시간 흐름이 자연스럽고, 감정이 커지는 순간에는 반응 컷과 여백(침묵)을 둔다. 마지막 컷은 다음 화가 궁금해지게 끝낸다.
 10. 맞춤법과 문장 부호를 지키되, 인물의 말투(사투리, 아기 말투 등)는 일부러 살린다.
 11. 콘티 말고 다른 설명이나 해설은 쓰지 않는다.`;
-const GUIDE_RP = `[OOC: RP를 잠시 멈추고, 지금까지의 이야기를 만화 콘티로 옮겨 줘. 확인 멘트나 해설 없이 콘티만 써 주고, 다 쓰면 RP는 이어 가지 마.
-
-다룰 범위는 [가장 최근 장면], 분량은 [세로 웹툰 15컷 / 페이지 만화 3페이지]로 해 줘.
-
-로그에 있었던 일만 옮겨. 분량이 남는다고 사건이나 대사를 새로 만들지 말고, 사건이 넘치면 덜 중요한 부분은 줄이고 건너뛴 시간은 캡션으로 알려 줘. 내 캐릭터(PC)의 말과 행동도 로그에 나온 것만 써.
-
-소설처럼 쓴 문장(속마음, 비유, 분위기)은 그대로 옮기지 말고 그림으로 보이게 바꿔 줘. 표정, 몸짓, 구도, 빛으로 보여 주거나 짧은 캡션으로. 대사는 원래 말투를 살리되 길면 뜻을 해치지 않게 한두 문장으로 줄여. 감정이 크게 흔들리는 대사 뒤에는 말 없는 반응 컷을 하나 두고, 비슷한 구도가 계속 이어지지 않게 해 줘. 노골적이거나 잔인한 장면은 손, 그림자, 뒷모습, 암전처럼 돌려서 보여 줘.
-
-형식은 이렇게 맞춰 줘.
+/* RP OOC: {{user}}(PC)를 어떻게 보여 줄지에 따라 세 가지 */
+const RP_FMT = `형식은 이렇게 맞춰 줘.
 [인물]
-이름: 성별, 나이대, 머리, 눈, 체형, 이 장면의 옷차림, 특징 (PC 포함, 근거 없는 건 빼고)
+이름: 성별, 나이대, 머리, 눈, 체형, 이 장면의 옷차림, 특징 ({PCLINE}근거 없는 건 빼고)
 
 #1. 장소 / 시간
 [배경] 공간을 보여 주는 첫 컷
@@ -1662,6 +1655,34 @@ const GUIDE_RP = `[OOC: RP를 잠시 멈추고, 지금까지의 이야기를 만
 이름 (행동) : "대사"   ← 한 컷에 대사 1~2개. 외침·속마음·속삭임은 (외치며) (속으로) (속삭이며)
 [캡션] 시간이나 장소 안내
 [연출: 회상 / 암전 / 집중선 / 흐려지며 전환]]`;
+const RP_HEAD = `[OOC: RP를 잠시 멈추고, 지금까지의 이야기를 만화 콘티로 옮겨 줘. 확인 멘트나 해설 없이 콘티만 써 주고, 다 쓰면 RP는 이어 가지 마.
+
+다룰 범위는 [가장 최근 장면], 분량은 [세로 웹툰 15컷 / 페이지 만화 3페이지]로 해 줘.
+
+로그에 있었던 일만 옮겨. 분량이 남는다고 사건이나 대사를 새로 만들지 말고, 사건이 넘치면 덜 중요한 부분은 줄이고 건너뛴 시간은 캡션으로 알려 줘.`;
+const RP_STYLE = `소설처럼 쓴 문장(속마음, 비유, 분위기)은 그대로 옮기지 말고 그림으로 보이게 바꿔 줘. 표정, 몸짓, 구도, 빛으로 보여 주거나 짧은 캡션으로. 대사는 원래 말투를 살리되 길면 뜻을 해치지 않게 한두 문장으로 줄여. 한 컷에는 인물 둘까지, 동작은 하나만 담아 줘. 감정이 크게 흔들리는 대사 뒤에는 말 없는 반응 컷을 하나 두고, 비슷한 구도가 계속 이어지지 않게 해 줘. 노골적이거나 잔인한 장면은 손, 그림자, 뒷모습, 암전처럼 돌려서 보여 줘.`;
+const RP_VARIANTS = {
+  appear: {
+    label: '등장',
+    note: '{{user}}도 다른 인물처럼 컷에 나와요.',
+    body: `{{user}}도 한 명의 인물로 컷에 그려 줘. {{user}}의 말과 행동은 로그에 나온 것만 쓰고, 속마음은 로그에 적힌 경우에만 (속으로)로 써. 대사에서 {{user}}의 이름은 {{user}} 그대로 써.`,
+    pc: '{{user}} 포함, ',
+  },
+  pov: {
+    label: '1인칭',
+    note: '{{user}}의 눈으로 본 장면이에요. 얼굴은 안 나오고 손이나 발 정도만 보여요.',
+    body: `모든 컷을 {{user}}의 눈으로 본 1인칭 시점으로 그려 줘. {{user}}의 얼굴과 몸은 화면에 나오지 않고, 필요하면 화면 아래쪽에 손이나 발, 들고 있는 물건만 보이게 해. 다른 인물은 {{user}}를 바라보니까 화면(독자) 쪽을 보게 하고, 지문에 "1인칭 시점"을 적어 줘. {{user}}의 대사는 {{user}} (화면 밖) : "대사" 로 쓰고, 로그에 나온 말만 써. {{user}}의 속마음은 로그에 적힌 경우에만 [캡션]으로 짧게 넣어.`,
+    pc: '{{user}}는 빼고, ',
+  },
+  absent: {
+    label: '미등장',
+    note: '{{user}}는 화면에도 대사에도 나오지 않고, 다른 인물만 보여 줘요.',
+    body: `{{user}}는 컷에 그리지 말고 대사도 넣지 마. 다른 인물의 행동과 반응만으로 장면을 보여 줘. {{user}}가 한 말이나 행동이 꼭 필요하면 그걸 듣고 보는 인물의 표정, 시선, 대답으로 드러내고, 그래도 부족하면 짧은 [캡션]으로만 알려 줘. {{user}}가 있던 자리는 빈 의자, 내민 손을 잡는 다른 인물의 손처럼 화면 밖에 있는 걸로 처리해.`,
+    pc: '{{user}}는 빼고, ',
+  },
+};
+const rpPrompt = k => [RP_HEAD, RP_VARIANTS[k].body, RP_STYLE, RP_FMT.replace('{PCLINE}', RP_VARIANTS[k].pc)].join('\n\n');
+
 async function copyText(text) {
   try { await navigator.clipboard.writeText(text); return true; }
   catch (e) {
@@ -1672,7 +1693,12 @@ async function copyText(text) {
 function bindGuide() {
   $('#guide-example').textContent = GUIDE_EXAMPLE;
   $('#guide-prompt').textContent = GUIDE_PROMPT;
-  $('#guide-rp').textContent = GUIDE_RP;
+  const setRp = k => {
+    $('#guide-rp').textContent = rpPrompt(k); $('#guide-rp-note').textContent = RP_VARIANTS[k].note;
+    $$('[data-rpv]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.rpv === k)));
+  };
+  $$('[data-rpv]').forEach(b => b.addEventListener('click', () => setRp(b.dataset.rpv)));
+  setRp('appear');
   const g = $('#guide');
   let opener = null;
   const close = () => {
@@ -1774,6 +1800,7 @@ DIRECTING (think like a pro comic/webtoon director, not a transcriber):
 FIELDS per panel:
 - "kind": scene | background | insert | effect | text.
 - "characters": names visibly present: preset names {NAMES}, or names defined in the script's [인물] block / new named characters (also listed in top-level "cast"). Extras are described inside "prompt" ("1boy, young scholar"). background/insert/text usually [].
+- POV / off-screen: if the script says "1인칭 시점" (first-person view), use "pov" in "prompt" (hands or feet at the bottom edge at most), keep the viewer character out of "characters", and give the others gaze "viewer". A speaker marked (화면 밖) is off-panel: never list them in "characters".
 - Top-level "cast": [{"name","prompt"}] for every named character who appears and is NOT a preset ({NAMES}). "prompt" = NovelAI appearance + outfit tags in English, from the [인물] block if present, else inferred from the script (gender tag first: 1boy/1girl/1other, then age look, hair length/style/color, eye color, body, outfit top to bottom, accessories, signature features like horns/tail/wings). No pose, expression, background or lighting. Omit "cast" or use [] if nothing new.
 - "char_pos": {"Name":"left|center|right|far-left|far-right"} for 2+ characters, consistent with gaze and blocking.
 - "char_act": {"Name":"tags for THIS character only: specific expression (not just smiling: e.g. pouting, teary eyes, smirk, wide-eyed), pose with movement, hand position, held prop"} for every listed character. Per-character details go here, not in "prompt", so NovelAI applies them to the right person (e.g. "pouting, holding crayon, lying on stomach").

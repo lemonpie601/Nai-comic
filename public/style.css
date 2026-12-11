@@ -1024,3 +1024,6 @@ label > .stepper{display:flex;width:max-content;margin-top:6px}
 
 .guide-tabs.seg{grid-template-columns:repeat(4,minmax(0,1fr))}
 .guide-tabs.seg button{white-space:nowrap;padding-inline:4px}
+
+.seg.rp-seg{grid-template-columns:repeat(3,minmax(0,1fr));margin:8px 0 6px}
+.rp-note{margin:0 2px 8px;font-size:13px}
