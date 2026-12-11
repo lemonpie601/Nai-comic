@@ -436,7 +436,8 @@
       <div class="guide-tabs seg" role="tablist" aria-label="가이드">
         <button type="button" role="tab" data-gtab="how" aria-selected="true">작성법</button>
         <button type="button" role="tab" data-gtab="ex" aria-selected="false">예시</button>
-        <button type="button" role="tab" data-gtab="ai" aria-selected="false">AI 프롬프트</button>
+        <button type="button" role="tab" data-gtab="ai" aria-selected="false">AI 요청</button>
+        <button type="button" role="tab" data-gtab="rp" aria-selected="false">RP OOC</button>
       </div>
       <div class="gpanel" data-gp="how">
         <ol class="how">
@@ -462,6 +463,11 @@
         <p class="note">ChatGPT, Gemini, Claude 같은 AI에게 이 프롬프트를 보내면 이 앱 형식에 맞는 콘티를 받을 수 있어요. 대괄호 부분을 채워서 보내세요.</p>
         <pre class="codebox" id="guide-prompt"></pre>
         <div class="row-btns"><button type="button" class="btn primary" data-copy="guide-prompt">프롬프트 복사</button></div>
+      </div>
+      <div class="gpanel" data-gp="rp" hidden>
+        <p class="note">AI 채팅으로 RP를 하다가 이 OOC를 보내면, 지금까지의 서사를 이 앱 형식의 콘티로 옮겨 줘요. 대괄호 부분(범위, 분량)을 고쳐서 보내세요.</p>
+        <pre class="codebox" id="guide-rp"></pre>
+        <div class="row-btns"><button type="button" class="btn primary" data-copy="guide-rp">OOC 복사</button></div>
       </div>
     </div>
   </div>

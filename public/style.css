@@ -1021,3 +1021,6 @@ label > .stepper{display:flex;width:max-content;margin-top:6px}
 @media (max-width:599px){.reprompt{flex-wrap:wrap}.reprompt .btn{width:100%}}
 
 .sz2 label output{float:right;font-size:12px;color:var(--mut);font-variant-numeric:tabular-nums}
+
+.guide-tabs.seg{grid-template-columns:repeat(4,minmax(0,1fr))}
+.guide-tabs.seg button{white-space:nowrap;padding-inline:4px}
