@@ -2735,7 +2735,16 @@ function fitWidth() {
   const st = $('#stage'), pg = project.pages[curPage]; if (!pg) return 0;
   const geo = pageGeom(pg), cs = getComputedStyle(st);
   const w = st.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-  if (isWT(pg) || !isDesk()) return w;
+  if (isWT(pg)) return w;
+  if (!isDesk()) {
+    // 폰·태블릿: 페이지 전체가 한 화면에 들어오게 (아래 도구 막대·탭 자리는 빼고)
+    const vh = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    const rs = getComputedStyle(document.documentElement);
+    const tabH = parseFloat(rs.getPropertyValue('--tab-h')) || 64, safeB = parseFloat(rs.getPropertyValue('--safe-b')) || 0;
+    const top = st.getBoundingClientRect().top + window.scrollY;
+    const avail = vh - top - tabH - safeB - 92 - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    return Math.max(160, Math.min(w, avail > 200 ? avail * geo.W / geo.H : w));
+  }
   const h = st.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
   return Math.max(120, Math.min(w, h > 160 ? h * geo.W / geo.H : w));
 }
