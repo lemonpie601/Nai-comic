@@ -1745,7 +1745,7 @@ DIRECTING (think like a pro comic/webtoon director, not a transcriber):
 - Vary shot size and angle every panel: ELS/LS/FS/MS/BS/CU/ECU, eye level / high / low / dutch / POV / OTS. Avoid 3 similar shots in a row.
 - Use "insert" panels for meaningful objects/hands/details, "effect" panels for emotional or symbolic beats (silhouette, flashback image, abstract mood), reaction close-ups after important lines.
 - Use "text" panels (no image) for silence, time skips, inner monologue or blackout: caption only.
-- Leave breathing room: the image composition should keep empty space (sky, wall, floor) where bubbles go; say so in the prompt (e.g. "empty space at top").
+- Leave breathing room: keep plain areas (sky, wall, floor) in the composition and write them as scenery only, e.g. "negative space, plain sky in upper area". NEVER write the words bubble, speech, text, caption, dialogue, letters or sfx in "prompt": NovelAI will draw them.
 - Effects: pick only when they serve the beat. fadeBottom/fadeTop = soft transition (webtoon scene change, dream), vignette = tension/intimacy, focus = shock/realization, speed = fast motion, flash = impact/revelation, dark = dread/night/despair, memory = flashback (sepia), soft = dreamy/memory edge.
 - Shapes: rect default; slant/slant2 = action, instability, chase; round = memory/dream/cute; none = borderless bleed for mood or big moments.
 
@@ -1756,7 +1756,7 @@ FIELDS per panel:
 - "char_pos": {"Name":"left|center|right|far-left|far-right"} for 2+ characters, consistent with gaze and blocking.
 - "char_act": {"Name":"tags for THIS character only: specific expression (not just smiling: e.g. pouting, teary eyes, smirk, wide-eyed), pose with movement, hand position, held prop"} for every listed character. Per-character details go here, not in "prompt", so NovelAI applies them to the right person (e.g. "pouting, holding crayon, lying on stomach").
 - "gaze": {"Name":"at:<Other>|viewer|away|down|up|side|closed|back"} for every listed character. GAZE DIRECTION RULES: the listener looks at the speaker; two people talking look at each other (both at:); gaze must match char_pos (left character looking at right character faces right); keep the 180-degree line across consecutive panels; "viewer" only for direct address, cute eye-catch or a deliberate stare at the reader, never by default; emotion: shame/guilt -> away or down, awe -> up, calm/peace -> closed; OTS foreground character = back. Characters gazing at an object: "down" or "side" plus the object in char_act.
-- "prompt": NovelAI V5 scene prompt = booru tags mixed with short English sentences. Order: people tag (solo / duo / 1boy 1girl / no humans / multiple people) -> framing (portrait / upper body / cowboy shot / full body / wide shot) -> angle (from below, from above, from side, dutch angle, pov, over the shoulder) -> what is happening between characters -> props and where hands/objects are -> setting/background -> weather/time -> LIGHTING -> composition (where the empty space for bubbles is) -> palette and mood tags at the very end (e.g. "high contrast, teal-orange palette, quiet rainy evening").
+- "prompt": NovelAI V5 scene prompt = booru tags mixed with short English sentences. Order: people tag (solo / duo / 1boy 1girl / no humans / multiple people) -> framing (portrait / upper body / cowboy shot / full body / wide shot) -> angle (from below, from above, from side, dutch angle, pov, over the shoulder) -> what is happening between characters -> props and where hands/objects are -> setting/background -> weather/time -> LIGHTING -> composition (where the plain negative space is, described as scenery) -> palette and mood tags at the very end (e.g. "high contrast, teal-orange palette, quiet rainy evening").
   - Lighting is never generic: name a source and direction (window light, lantern, candle, moonlight, headlights, neon, sunset backlight) plus rim light / backlight / underlight / cast shadows and contrast. Keep the same light color and palette for every panel of one scene; change it only when time or place changes. Match the script's tone (bright and soft for warm daily scenes, hard and dark only when the script is tense).
   - Avoid static, centered, stiff poses: give movement or tilt (leaning, mid-step, turning, reaching, hair/clothes moving, diagonal composition).
   - Weight 1-3 key elements with 1.4::...:: or 1.5::...:: (mostly the key pose/action and the lighting).
@@ -2459,10 +2459,21 @@ function gazeTags(panel, name) {
   }
   return { viewer: 'looking at viewer', away: 'looking away', down: 'looking down', up: 'looking up', side: 'looking to the side', closed: 'closed eyes', back: 'from behind, facing away' }[g] || '';
 }
+/* 프롬프트에 말풍선·글자 관련 말이 섞이면 NovelAI가 진짜 말풍선을 그린다. 보내기 전에 걸러 낸다. */
+const TEXTY = /\b(speech|thought|text|dialogue|word|chat)\s*bubbles?\b|\b(for|where)\s+(the\s+)?bubbles?\b|^\s*bubbles?\s*$|\bword balloons?\b|\bspeech balloons?\b|\b(english |korean |japanese )?text\b|\bdialogue\b|\bcaptions?\b|\bonomatopoeia\b|\bsound effects?\b|\bsfx\b|\bletters\b|\blettering\b|\bsubtitles?\b|\bwatermark\b|\bsignature\b/i;
+function stripTexty(prompt) {
+  return String(prompt || '').split(/(,|\n)/).map(part => {
+    if (part === ',' || part === '\n') return part;
+    if (!TEXTY.test(part)) return part;
+    // "empty space for speech bubbles" 같은 말은 "negative space"로, 나머지는 통째로 뺀다
+    return /space|room|area/i.test(part) ? ' negative space' : '';
+  }).join('').replace(/(,\s*){2,}/g, ', ').replace(/^\s*,\s*|\s*,\s*$/g, '').trim();
+}
+const NO_TEXT_NEG = 'speech bubble, text, english text, korean text, onomatopoeia, watermark, signature, multiple panels';
 function buildNaiBody(pg, qi, panel, seed) {
   const { w, h } = panelSize(pg, qi);
-  const base = [(settings.style || '').trim(), panel.prompt].filter(Boolean).join(',\n\n');
-  const negx = [(settings.neg || '').trim(), panel.negative_extra].filter(Boolean).join(', ');
+  const base = [(settings.style || '').trim(), stripTexty(panel.prompt)].filter(Boolean).join(',\n\n');
+  const negx = [(settings.neg || '').trim(), panel.negative_extra, NO_TEXT_NEG].filter(Boolean).join(', ');
   const chars = panel.characters.map(n => settings.chars.find(c => c.name === n)).filter(Boolean);
   const n = chars.length;
   // NovelAI 캐릭터 위치는 5x5 격자(0.1, 0.3, 0.5, 0.7, 0.9)
@@ -2474,7 +2485,7 @@ function buildNaiBody(pg, qi, panel, seed) {
     return { x, y: 0.5 };
   });
   // 캐릭터별 프롬프트 = 프리셋 외형 + 이 컷의 행동·표정 + 시선
-  const cap = chars.map(c => [c.prompt, String((panel.char_act || {})[c.name] || '').trim(), gazeTags(panel, c.name)].filter(Boolean).join(', '));
+  const cap = chars.map(c => [c.prompt, stripTexty((panel.char_act || {})[c.name]), gazeTags(panel, c.name)].filter(Boolean).join(', '));
   const cc = chars.map((c, i) => ({ char_caption: cap[i], centers: [centers[i]] }));
   return {
     input: base, model: settings.naiModel, action: 'generate',
