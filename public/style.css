@@ -1047,6 +1047,5 @@ label > .stepper{display:flex;width:max-content;margin-top:6px}
 @media (max-width:1023px){
   .stage:not(.wt) canvas{margin-inline:auto}
   #sec-compose .screen-head:has(h2:only-child){display:none}
-  #sec-compose{padding-bottom:0}
-  body:has(#sec-compose:not([hidden])) #main{min-height:0}
+  #sec-compose{padding-bottom:150px}
 }
